@@ -60,6 +60,22 @@
   margin: 0 auto;
 }
 
+.relatedTasksTable th:first-child,
+.relatedTasksTable td:first-child {
+  width: 300px;
+  max-width: 300px;
+}
+
+.relatedTasksTable td:first-child p {
+  max-width: 300px;
+  overflow-wrap: anywhere;
+}
+
+.relatedTasksTable th:nth-child(4),
+.relatedTasksTable th:nth-child(6) {
+  min-width: 120px;
+}
+
 .titleGroup {
   gap: 14px;
   flex: 1;
@@ -203,6 +219,30 @@
   height: 36px;
   padding: 0;
   place-items: center;
+}
+
+.orderControls {
+  display: grid;
+  place-items: center;
+}
+
+.dragHandle {
+  color: #93a2b5;
+  cursor: grab;
+  touch-action: none;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+.dragging {
+  opacity: 0.5;
+}
+
+.dropTarget {
+  background: #eef4ff;
+  box-shadow: inset 3px 0 #2864e8;
 }
 
 .milestone:last-child {

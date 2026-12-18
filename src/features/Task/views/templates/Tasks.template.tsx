@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Anchor,
   Badge,
@@ -29,13 +30,23 @@ import { useListPlans } from '@core/Plan/infrastructure/plan.hook';
 import { useListGoals } from '@core/Goal/infrastructure/goal.hook';
 
 export function TasksTemplate() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [tasks, , tasksQuery] = useTasks();
   const plansQuery = useListPlans();
   const goalsQuery = useListGoals();
   const plans = plansQuery.data?.data ?? [];
   const goals = goalsQuery.data?.data ?? [];
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('All Tasks');
+  const filter =
+    taskStatuses.find((status) => status.toLowerCase().replaceAll(' ', '-') === searchParams.get('tab')) ?? 'All Tasks';
+  const setFilter = (value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value === 'All Tasks') params.delete('tab');
+    else params.set('tab', value.toLowerCase().replaceAll(' ', '-'));
+    const query = params.toString();
+    router.replace(`${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`, { scroll: false });
+  };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState('10');
   const [opened, setOpened] = useState(false);
@@ -108,7 +119,7 @@ export function TasksTemplate() {
         />
       </Group>
       <Paper className={styles.tableContainer}>
-        <Table.ScrollContainer type="native" minWidth={900}>
+        <Table.ScrollContainer type="native" minWidth={1150}>
           <Table verticalSpacing="md" horizontalSpacing="lg" highlightOnHover aria-label="Tasks">
             <Table.Thead>
               <Table.Tr>

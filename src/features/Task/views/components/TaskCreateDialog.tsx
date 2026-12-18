@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { Box, NumberInput, Select, Text, TextInput } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { CmsDialog } from '@components/CmsDialog';
-import { updateTaskProgress, type Task } from '../data/tasks';
-import { useTasks } from '../data/taskStore';
+import type { Task } from '../data/tasks';
+import { useCreateTask, useUpdateTask } from '@core/Task/infrastructure/task.hook';
 import { useListPlans, useListWeeks } from '@core/Plan/infrastructure/plan.hook';
 import styles from '../templates/Tasks.module.css';
 export function TaskCreateDialog({
@@ -18,7 +18,8 @@ export function TaskCreateDialog({
   week?: string;
   task?: Task;
 }) {
-  const [, setTasks] = useTasks();
+  const createTask = useCreateTask();
+  const updateTask = useUpdateTask();
   const plansQuery = useListPlans();
   const plans = plansQuery.data?.data ?? [];
   const [assignedWeek, setAssignedWeek] = useState<string | null>(task?.week ?? week ?? null);
@@ -43,46 +44,45 @@ export function TaskCreateDialog({
       onSubmit={() => {
         if (!title.trim() || Number(target) <= 0 || Number(threshold) < 1 || Number(threshold) > 100) return;
         if (task) {
-          setTasks((items) =>
-            items.map((item) =>
-              item.id === task.id
-                ? updateTaskProgress(item, {
-                    title: title.trim(),
-                    plan,
-                    week: assignedWeek ?? undefined,
-                    due,
-                    priority: (priority || 'Medium') as Task['priority'],
-                    current: Number(current),
-                    target: Number(target),
-                    successThreshold: Number(threshold),
-                  })
-                : item
-            )
+          updateTask.mutate(
+            {
+              id: task.id,
+              input: {
+                title: title.trim(),
+                plan,
+                week: assignedWeek,
+                due,
+                priority: (priority || 'Medium') as Task['priority'],
+                current: Number(current),
+                target: Number(target),
+                successThreshold: Number(threshold),
+              },
+            },
+            { onSuccess: onClose }
           );
-          onClose();
           return;
         }
-        setTasks((items) => [
-          ...items,
+        createTask.mutate(
           {
-            id: crypto.randomUUID(),
             title: title.trim(),
             plan: plan.trim(),
-            week: assignedWeek ?? undefined,
+            week: assignedWeek,
             due,
             priority: (priority || 'Medium') as Task['priority'],
             current: 0,
             target: Number(target),
             successThreshold: Number(threshold),
-            reachedAt: null,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
           },
-        ]);
-        onClose();
+          { onSuccess: onClose }
+        );
       }}
     >
       <Box className={styles.taskForm}>
+        {(createTask.isError || updateTask.isError) && (
+          <Text size="sm" c="red">
+            Unable to save this task. Please try again.
+          </Text>
+        )}
         <TextInput
           label="Task title"
           required

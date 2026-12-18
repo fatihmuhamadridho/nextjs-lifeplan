@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Box, Button, Group, Menu, Paper, Progress, Text, Title } from '@mantine/core';
 import { IconArchive, IconDotsVertical, IconPlus, IconTarget } from '@tabler/icons-react';
 import { CmsPageLayout } from '@components/CmsPageLayout';
@@ -13,8 +14,17 @@ import { useDeleteGoal, useListGoals, useUpdateGoal } from '@core/Goal/infrastru
 import type { Goal } from '@core/Goal/domain/goal.interface';
 
 export function GoalsTemplate() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [dialog, setDialog] = useState<'add-goal' | 'edit-goal' | ''>('');
-  const [showArchived, setShowArchived] = useState(false);
+  const showArchived = searchParams.get('tab') === 'archived';
+  const setShowArchived = (value: boolean) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value) params.set('tab', 'archived');
+    else params.delete('tab');
+    const query = params.toString();
+    router.replace(`${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`, { scroll: false });
+  };
   const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
   const [deletedGoal, setDeletedGoal] = useState<Goal | null>(null);
   const [actionError, setActionError] = useState('');

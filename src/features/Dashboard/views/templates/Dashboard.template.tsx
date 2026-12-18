@@ -15,22 +15,14 @@ import {
   Button,
   Group,
   Paper,
+  Pagination,
   Progress,
   RingProgress,
   Stack,
   Text,
   Title,
-  UnstyledButton,
 } from '@mantine/core';
-import {
-  IconActivity,
-  IconCalendarEvent,
-  IconCheck,
-  IconClock,
-  IconTarget,
-  IconStar,
-  IconArrowRight,
-} from '@tabler/icons-react';
+import { IconActivity, IconCheck, IconClock, IconTarget, IconStar, IconArrowRight } from '@tabler/icons-react';
 import styles from './Dashboard.module.css';
 import { DashboardSidebar } from '@components/DashboardSidebar';
 import { DashboardNavbar } from '@components/DashboardNavbar';
@@ -48,6 +40,7 @@ export function DashboardTemplate({
   avatarLabel: string;
 }) {
   const [active, setActive] = useState('Dashboard');
+  const [taskPage, setTaskPage] = useState(1);
   const router = useRouter();
   const [tasks, , tasksQuery] = useTasks();
   const goalsQuery = useListGoals({ archived: false });
@@ -66,12 +59,15 @@ export function DashboardTemplate({
   const pendingTasks = tasks
     .filter((task) => ['To Do', 'In Progress'].includes(taskStatus(task)))
     .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
+  const today = new Date();
+  const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const dashboardTasks = [
+    ...pendingTasks,
+    ...tasks.filter((task) => taskStatus(task) === 'Completed' && task.weekEnd && task.weekEnd >= localDate),
+  ];
+  const taskPages = Math.max(1, Math.ceil(dashboardTasks.length / 8));
+  const currentTaskPage = Math.min(taskPage, taskPages);
   const topGoals = [...goals].sort((a, b) => b.progress - a.progress).slice(0, 4);
-  const quickActions = [
-    ['View Goals', IconTarget, '/goals'],
-    ['View Plans', IconCalendarEvent, '/plans'],
-    ['View Tasks', IconCheck, '/tasks'],
-  ] as const;
   return (
     <Box className={styles.root}>
       <DashboardSidebar active={active} onNavigate={setActive} />
@@ -89,6 +85,35 @@ export function DashboardTemplate({
               Loading dashboard…
             </Text>
           )}
+          <Paper className={`${styles.upcoming} ${styles.primaryTasks}`}>
+            <Group justify="space-between">
+              <b>Tasks to follow</b>
+              <Button variant="subtle" size="compact-sm" onClick={() => router.push('/tasks')}>
+                View All
+              </Button>
+            </Group>
+            {dashboardTasks.length === 0 && !tasksQuery.isLoading && (
+              <Text>No active tasks or completed tasks from upcoming weeks.</Text>
+            )}
+            {dashboardTasks.slice((currentTaskPage - 1) * 8, currentTaskPage * 8).map((task) => (
+              <Box key={task.id} className={styles.task}>
+                <IconClock size={15} />
+                <Box style={{ flex: 1, minWidth: 0 }}>
+                  <Text size="xs" fw={600}>
+                    {task.title}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {task.plan}
+                  </Text>
+                </Box>
+                <TaskStatusBadge task={task} />
+                <TaskActions task={task} />
+              </Box>
+            ))}
+            {taskPages > 1 && (
+              <Pagination mt="md" size="sm" total={taskPages} value={currentTaskPage} onChange={setTaskPage} />
+            )}
+          </Paper>
           <section className={styles.stats}>
             <Paper className={styles.stat}>
               <Text className={styles.label}>GOAL PROGRESS</Text>
@@ -172,25 +197,6 @@ export function DashboardTemplate({
                   </Button>
                 </Group>
               </Paper>
-              <Paper className={styles.weekly}>
-                <Group justify="space-between" mb="md">
-                  <b>Leading Goals</b>
-                  <Button variant="subtle" size="compact-sm" onClick={() => router.push('/goals')}>
-                    View All
-                  </Button>
-                </Group>
-                <Stack gap="lg">
-                  {topGoals.map((goal) => (
-                    <Box key={goal.title}>
-                      <Group justify="space-between" mb={8}>
-                        <Text fw={600}>{goal.title}</Text>
-                        <Text>{goal.progress}%</Text>
-                      </Group>
-                      <Progress value={goal.progress} />
-                    </Box>
-                  ))}
-                </Stack>
-              </Paper>
             </Box>
             <Box className={styles.rightColumn}>
               <Paper className={styles.weekCard}>
@@ -219,42 +225,24 @@ export function DashboardTemplate({
                   View Tasks <IconArrowRight size={15} />
                 </Button>
               </Paper>
-              <Paper className={styles.quick}>
-                <Text className={styles.label}>QUICK ACTIONS</Text>
-                <Box className={styles.quickGrid}>
-                  {quickActions.map(([label, Icon, href]) => (
-                    <UnstyledButton key={label} onClick={() => router.push(href)}>
-                      <Icon size={17} />
-                      {label}
-                    </UnstyledButton>
-                  ))}
-                </Box>
-              </Paper>
-              <Paper className={styles.upcoming}>
-                <Group justify="space-between">
-                  <b>Pending Tasks</b>
-                  <Button variant="subtle" size="compact-sm" onClick={() => router.push('/tasks')}>
+              <Paper className={styles.weekly}>
+                <Group justify="space-between" mb="md">
+                  <b>Leading Goals</b>
+                  <Button variant="subtle" size="compact-sm" onClick={() => router.push('/goals')}>
                     View All
                   </Button>
                 </Group>
-                {pendingTasks.length === 0 && !tasksQuery.isLoading && (
-                  <Text>No active tasks. Review completed and failed tasks on the Tasks page.</Text>
-                )}
-                {pendingTasks.slice(0, 4).map((task) => (
-                  <Box key={task.id} className={styles.task}>
-                    <IconClock size={15} />
-                    <Box style={{ flex: 1, minWidth: 0 }}>
-                      <Text size="xs" fw={600}>
-                        {task.title}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {task.plan}
-                      </Text>
+                <Stack gap="lg">
+                  {topGoals.map((goal) => (
+                    <Box key={goal.title}>
+                      <Group justify="space-between" mb={8}>
+                        <Text fw={600}>{goal.title}</Text>
+                        <Text>{goal.progress}%</Text>
+                      </Group>
+                      <Progress value={goal.progress} />
                     </Box>
-                    <TaskStatusBadge task={task} />
-                    <TaskActions task={task} />
-                  </Box>
-                ))}
+                  ))}
+                </Stack>
               </Paper>
             </Box>
           </section>

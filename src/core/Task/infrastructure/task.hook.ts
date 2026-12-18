@@ -13,13 +13,23 @@ const keys = {
 };
 
 function invalidateTaskProgress(client: ReturnType<typeof useQueryClient>) {
-  return Promise.all([keys.all, ['plans'], ['goals'], ['reports']].map((queryKey) => client.invalidateQueries({ queryKey })));
+  return Promise.all([keys.all, ['plans'], ['goals'], ['reports'], ['weeks']].map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
-export function useListTasks(params?: TaskListParams) {
+export function useListTasks(params?: TaskListParams, enabled = true) {
   return useQuery({
     queryKey: keys.list(params),
+    enabled,
     queryFn: () => fetchAllPages((page, limit) => controller.list({ ...params, page, limit })),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+}
+export function useTaskPage(params: TaskListParams, enabled = true) {
+  return useQuery({
+    queryKey: ['tasks', 'page', params],
+    queryFn: () => controller.list(params),
+    enabled,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });

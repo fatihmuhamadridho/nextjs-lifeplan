@@ -59,6 +59,16 @@
   padding: 4px 10px;
   line-height: 1.2;
   white-space: nowrap;
+  width: max-content;
+  max-width: none;
+}
+.tableContainer th:nth-child(5),
+.tableContainer td:nth-child(5) {
+  min-width: 100px;
+}
+.tableContainer th:nth-child(7),
+.tableContainer td:nth-child(7) {
+  min-width: 140px;
 }
 .empty {
   padding: 40px 20px;

@@ -7,6 +7,9 @@ export class PlanController {
   listPlans(...args: Parameters<PlanRepository['listPlans']>) {
     return this.repository.listPlans(...args);
   }
+  reorderPlan(...args: Parameters<PlanRepository['reorderPlan']>) {
+    return this.repository.reorderPlan(...args);
+  }
   getPlan(...args: Parameters<PlanRepository['getPlan']>) {
     return this.repository.getPlan(...args);
   }

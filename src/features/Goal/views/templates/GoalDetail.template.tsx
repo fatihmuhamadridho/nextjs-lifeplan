@@ -1,15 +1,31 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { Alert, Anchor, Badge, Box, Button, Group, Menu, Paper, Progress, Table, Text, Title } from '@mantine/core';
-import { IconBriefcase, IconBuildingBank, IconDotsVertical } from '@tabler/icons-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Badge,
+  Box,
+  Button,
+  Group,
+  Menu,
+  Pagination,
+  Paper,
+  Progress,
+  Select,
+  Table,
+  Text,
+  Title,
+} from '@mantine/core';
+import { IconBriefcase, IconBuildingBank, IconDotsVertical, IconGripVertical } from '@tabler/icons-react';
 import { CmsPageLayout } from '@components/CmsPageLayout';
 import { CmsDialog } from '@components/CmsDialog';
 import { useListGoals, useListMilestones, useDeleteMilestone } from '@core/Goal/infrastructure/goal.hook';
-import { useListPlans, useDeletePlan } from '@core/Plan/infrastructure/plan.hook';
-import { useTasks } from '@features/Task/views/data/taskStore';
+import { useListPlans, useDeletePlan, useReorderPlan } from '@core/Plan/infrastructure/plan.hook';
+import { useTaskPage } from '@core/Task/infrastructure/task.hook';
 import { TaskProgress, TaskStatusBadge } from '@features/Task/views/components/TaskProgress';
 import { TaskActions } from '@features/Task/views/components/TaskActions';
 import { GoalDialog } from '../components/GoalDialog';
@@ -21,26 +37,51 @@ import type { Plan as PlanItem } from '@core/Plan/domain/plan.interface';
 import styles from './GoalDetail.module.css';
 
 export function GoalDetailTemplate() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const requestedGoalId = searchParams.get('id');
   const goalsQuery = useListGoals();
   const plansQuery = useListPlans();
-  const [allTasks] = useTasks();
   const goal =
     goalsQuery.data?.data.find((item) => item.id === requestedGoalId) ??
     goalsQuery.data?.data.find((item) => !item.archived);
   const milestonesQuery = useListMilestones(goal?.id ?? '');
   const deleteMilestone = useDeleteMilestone();
   const deletePlan = useDeletePlan();
-  const [tab, setTab] = useState('Overview');
+  const reorderPlan = useReorderPlan();
+  const requestedTab = searchParams.get('tab');
+  const tab = requestedTab === 'plans' ? 'Plans' : requestedTab === 'tasks' ? 'Tasks' : 'Overview';
+  const setTab = (value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value === 'Overview') params.delete('tab');
+    else params.set('tab', value.toLowerCase());
+    const query = params.toString();
+    router.replace(`${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`, { scroll: false });
+  };
   const [dialog, setDialog] = useState<'edit-goal' | 'add-plan' | ''>('');
   const [editingMilestone, setEditingMilestone] = useState<GoalMilestone | null>(null);
   const [deletingMilestone, setDeletingMilestone] = useState<GoalMilestone | null>(null);
   const [editingPlan, setEditingPlan] = useState<PlanItem | null>(null);
   const [deletingPlan, setDeletingPlan] = useState<PlanItem | null>(null);
   const [error, setError] = useState('');
+  const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [taskPage, setTaskPage] = useState(1);
+  const [taskPageSize, setTaskPageSize] = useState('10');
   const plans = (plansQuery.data?.data ?? []).filter((plan) => plan.goal === goal?.title);
-  const tasks = allTasks.filter((task) => plans.some((plan) => plan.name === task.plan));
+  const tasksQuery = useTaskPage(
+    { goalId: goal?.id, page: taskPage, limit: Number(taskPageSize) },
+    Boolean(goal) && tab === 'Tasks'
+  );
+  const tasks = tasksQuery.data?.data ?? [];
+  const totalTasks = tasksQuery.data?.meta.totalItems ?? 0;
+  const totalTaskPages = tasksQuery.data?.meta.totalPages ?? 1;
+  useEffect(() => {
+    // A deletion can remove the last page; request the new last page from the server.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (tasksQuery.data && taskPage > totalTaskPages) setTaskPage(totalTaskPages);
+  }, [tasksQuery.data, taskPage, totalTaskPages]);
   const milestones = milestonesQuery.data?.data ?? [];
   const isLoading = goalsQuery.isLoading || plansQuery.isLoading || (Boolean(goal) && milestonesQuery.isLoading);
   const hasError = goalsQuery.isError || plansQuery.isError || milestonesQuery.isError;
@@ -141,6 +182,11 @@ export function GoalDetailTemplate() {
                 <Title order={3}>Plans</Title>
                 {plans.length > 0 && <Button onClick={() => setDialog('add-plan')}>Add Plan</Button>}
               </Group>
+              {reorderPlan.isError && (
+                <Alert color="red" mt="md">
+                  Unable to change plan order. Please try again.
+                </Alert>
+              )}
               {!isLoading && !hasError && !plans.length && (
                 <Paper className={styles.emptyPlans}>
                   <Box className={styles.emptyPlansIcon}>
@@ -154,8 +200,57 @@ export function GoalDetailTemplate() {
               {plans.length > 0 && (
                 <Box className={styles.milestones}>
                   {plans.map((plan, index) => (
-                    <Paper className={styles.milestone} key={plan.id}>
-                      <Box className={styles.index}>{index + 1}</Box>
+                    <Paper
+                      className={`${styles.milestone} ${dragTarget === plan.id && draggingId !== plan.id ? styles.dropTarget : ''} ${draggingId === plan.id ? styles.dragging : ''}`}
+                      key={plan.id}
+                      data-plan-row={plan.id}
+                    >
+                      <Box className={styles.orderControls}>
+                        <ActionIcon
+                          variant="subtle"
+                          className={styles.dragHandle}
+                          aria-label={`Drag to reorder ${plan.name}. Use the plan menu to move it with the keyboard.`}
+                          disabled={reorderPlan.isPending || plans.length < 2}
+                          onPointerDown={(event) => {
+                            if (event.button !== 0) return;
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                            drag.current = { id: plan.id, startY: event.clientY, moved: false };
+                          }}
+                          onPointerMove={(event) => {
+                            if (!drag.current) return;
+                            if (Math.abs(event.clientY - drag.current.startY) > 5) {
+                              drag.current.moved = true;
+                              setDraggingId(drag.current.id);
+                              const row = document
+                                .elementFromPoint(event.clientX, event.clientY)
+                                ?.closest<HTMLElement>('[data-plan-row]');
+                              setDragTarget(row?.dataset.planRow ?? null);
+                            }
+                          }}
+                          onPointerUp={(event) => {
+                            const active = drag.current;
+                            const row = document
+                              .elementFromPoint(event.clientX, event.clientY)
+                              ?.closest<HTMLElement>('[data-plan-row]');
+                            const targetId = row?.dataset.planRow;
+                            drag.current = null;
+                            setDraggingId(null);
+                            setDragTarget(null);
+                            if (!active?.moved || !targetId || targetId === active.id) return;
+                            const from = plans.findIndex((item) => item.id === active.id);
+                            const to = plans.findIndex((item) => item.id === targetId);
+                            if (from >= 0 && to >= 0)
+                              reorderPlan.mutate({ id: active.id, targetId, position: from < to ? 'after' : 'before' });
+                          }}
+                          onPointerCancel={() => {
+                            drag.current = null;
+                            setDraggingId(null);
+                            setDragTarget(null);
+                          }}
+                        >
+                          <IconGripVertical size={19} />
+                        </ActionIcon>
+                      </Box>
                       <Box className={styles.milestoneInfo}>
                         <Anchor component={Link} href={`/plans/detail?id=${encodeURIComponent(plan.id)}`} fw={600}>
                           {plan.name}
@@ -177,6 +272,23 @@ export function GoalDetailTemplate() {
                           </Button>
                         </Menu.Target>
                         <Menu.Dropdown>
+                          <Menu.Item
+                            disabled={index === 0 || reorderPlan.isPending}
+                            onClick={() =>
+                              reorderPlan.mutate({ id: plan.id, targetId: plans[index - 1].id, position: 'before' })
+                            }
+                          >
+                            Move up
+                          </Menu.Item>
+                          <Menu.Item
+                            disabled={index === plans.length - 1 || reorderPlan.isPending}
+                            onClick={() =>
+                              reorderPlan.mutate({ id: plan.id, targetId: plans[index + 1].id, position: 'after' })
+                            }
+                          >
+                            Move down
+                          </Menu.Item>
+                          <Menu.Divider />
                           <Menu.Item onClick={() => setEditingPlan(plan)}>Edit Plan</Menu.Item>
                           <Menu.Item color="red" onClick={() => setDeletingPlan(plan)}>
                             Delete Plan
@@ -198,11 +310,17 @@ export function GoalDetailTemplate() {
                     Tasks from plans connected to this goal.
                   </Text>
                 </Box>
-                <Badge variant="light">{tasks.length} tasks</Badge>
+                {tasksQuery.data && <Badge variant="light">{totalTasks} tasks</Badge>}
               </Group>
-              {tasks.length ? (
-                <Table.ScrollContainer type="native" minWidth={760}>
-                  <Table verticalSpacing="md" highlightOnHover>
+              {tasksQuery.isLoading && (
+                <Text c="dimmed" py="lg">
+                  Loading tasks…
+                </Text>
+              )}
+              {tasksQuery.isError && <Alert color="red">Unable to load tasks. Please try again.</Alert>}
+              {tasks.length > 0 && (
+                <Table.ScrollContainer type="native" minWidth={1000}>
+                  <Table className={styles.relatedTasksTable} verticalSpacing="md" highlightOnHover>
                     <Table.Thead>
                       <Table.Tr>
                         {['Task', 'Plan', 'Due Date', 'Priority', 'Progress', 'Status', 'Actions'].map((label) => (
@@ -252,10 +370,40 @@ export function GoalDetailTemplate() {
                     </Table.Tbody>
                   </Table>
                 </Table.ScrollContainer>
-              ) : (
+              )}
+              {!tasksQuery.isLoading && !tasksQuery.isError && totalTasks === 0 && (
                 <Text c="dimmed" py="lg">
                   No tasks linked to this goal yet.
                 </Text>
+              )}
+              {totalTasks > 0 && (
+                <Group justify="space-between" mt="lg" gap="md">
+                  <Group gap="sm">
+                    <Text size="sm" c="dimmed">
+                      Showing {(taskPage - 1) * Number(taskPageSize) + 1}–
+                      {Math.min(taskPage * Number(taskPageSize), totalTasks)} of {totalTasks} tasks
+                    </Text>
+                    <Select
+                      aria-label="Tasks per page"
+                      value={taskPageSize}
+                      data={['10', '20', '50']}
+                      w={80}
+                      allowDeselect={false}
+                      onChange={(value) => {
+                        setTaskPageSize(value ?? '10');
+                        setTaskPage(1);
+                      }}
+                    />
+                    <Text size="sm" c="dimmed">
+                      per page
+                    </Text>
+                  </Group>
+                  <Pagination
+                    total={totalTaskPages}
+                    value={Math.min(taskPage, totalTaskPages)}
+                    onChange={setTaskPage}
+                  />
+                </Group>
               )}
             </Paper>
           )}

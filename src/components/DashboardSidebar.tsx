@@ -1,7 +1,6 @@
 'use client';
 
-import { useTasks } from '@features/Task/views/data/taskStore';
-import { taskStatus } from '@features/Task/views/data/tasks';
+import { useGetOverviewReport } from '@core/Report/infrastructure/report.hook';
 import { useState } from 'react';
 import { ActionIcon, Badge, Box, Drawer, Text, UnstyledButton } from '@mantine/core';
 import { useRouter } from 'next/navigation';
@@ -11,6 +10,7 @@ import {
   IconChartBar,
   IconCompass,
   IconHome2,
+  IconFlag,
   IconListCheck,
   IconTarget,
 } from '@tabler/icons-react';
@@ -31,6 +31,7 @@ const navGroups = [
     label: 'CADENCE & EXECUTION',
     links: [
       ['Plans', IconCalendarEvent],
+      ['Milestones', IconFlag],
       ['Tasks', IconListCheck],
     ],
   },
@@ -49,8 +50,8 @@ export function DashboardSidebar({
   onNavigate: (item: string) => void;
   goalCount?: number;
 }) {
-  const [tasks] = useTasks();
-  const activeTaskCount = tasks.filter((task) => ['To Do', 'In Progress'].includes(taskStatus(task))).length;
+  const overview = useGetOverviewReport();
+  const activeTaskCount = overview.data?.data.tasks.active;
   const router = useRouter();
   const { data: profile } = useGetProfile();
   const firstName = profile?.data.name.split(/\s+/)[0] || 'Guest';
@@ -60,6 +61,7 @@ export function DashboardSidebar({
     Vision: '/vision',
     Goals: '/goals',
     Plans: '/plans',
+    Milestones: '/milestones',
     Tasks: '/tasks',
     Reports: '/reports',
   };
@@ -83,7 +85,9 @@ export function DashboardSidebar({
               {label === 'Goals' ? (
                 <Badge className={styles.navBadge}>{goalCount}</Badge>
               ) : label === 'Tasks' ? (
-                <Badge className={styles.navBadge}>{activeTaskCount} active</Badge>
+                activeTaskCount !== undefined ? (
+                  <Badge className={styles.navBadge}>{activeTaskCount} active</Badge>
+                ) : null
               ) : null}
               {active === label ? <i /> : null}
             </UnstyledButton>
@@ -100,12 +104,6 @@ export function DashboardSidebar({
             <IconCompass size={19} />
           </span>
           <b>LifePlan</b>
-          <Box className={styles.mobileGreeting}>
-            <Text fw={700}>Good morning, {firstName}!</Text>
-            <Text size="xs" c="dimmed">
-              Stay consistent, small steps create a big future.
-            </Text>
-          </Box>
           <ActionIcon
             variant="subtle"
             className={styles.mobileToggle}
@@ -115,6 +113,12 @@ export function DashboardSidebar({
           >
             <IconMenu2 size={22} />
           </ActionIcon>
+          <Box className={styles.mobileGreeting}>
+            <Text fw={700}>Good morning, {firstName}!</Text>
+            <Text size="xs" c="dimmed">
+              Stay consistent, small steps create a big future.
+            </Text>
+          </Box>
         </Box>
         <Box className={styles.desktopNavigation}>{navigation}</Box>
         <Box className={styles.sideBottom}>

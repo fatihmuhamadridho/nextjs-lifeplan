@@ -4,9 +4,8 @@ import { useState } from 'react';
 import { Badge, Button, Group, Menu, NumberInput, Progress, Stack, Text, UnstyledButton } from '@mantine/core';
 import { IconCheck, IconChevronDown } from '@tabler/icons-react';
 import { CmsDialog } from '@components/CmsDialog';
-import { taskProgress, taskStatus, taskStatuses, taskStatusColors, updateTaskProgress, type Task } from '../data/tasks';
+import { taskProgress, taskStatus, taskStatuses, taskStatusColors, type Task } from '../data/tasks';
 import { useUpdateTask } from '@core/Task/infrastructure/task.hook';
-import { useTasks } from '../data/taskStore';
 
 export function TaskStatusBadge({ task }: { task: Task }) {
   const status = taskStatus(task);
@@ -20,6 +19,7 @@ export function TaskStatusBadge({ task }: { task: Task }) {
           <UnstyledButton aria-label={`Change status for ${task.title}`} disabled={updateTask.isPending}>
             <Badge
               component="span"
+              style={{ width: 'max-content', maxWidth: 'none' }}
               variant="light"
               color={taskStatusColors[status]}
               rightSection={<IconChevronDown size={12} />}
@@ -74,7 +74,7 @@ export function TaskStatusBadge({ task }: { task: Task }) {
 }
 
 export function TaskProgress({ task }: { task: Task }) {
-  const [, setTasks] = useTasks();
+  const updateTask = useUpdateTask();
   const [opened, setOpened] = useState(false);
   const [current, setCurrent] = useState(task.current);
   const [target, setTarget] = useState(task.target);
@@ -118,12 +118,10 @@ export function TaskProgress({ task }: { task: Task }) {
               threshold > 100
             )
               return;
-            setTasks((items) =>
-              items.map((item) =>
-                item.id === task.id ? updateTaskProgress(item, { current, target, successThreshold: threshold }) : item
-              )
+            updateTask.mutate(
+              { id: task.id, input: { current, target, successThreshold: threshold } },
+              { onSuccess: () => setOpened(false) }
             );
-            setOpened(false);
           }}
         >
           <Group grow align="flex-start">
@@ -155,6 +153,11 @@ export function TaskProgress({ task }: { task: Task }) {
             {target > 0 ? Math.round((current / target) * 100) : 0}% progress. Reaching the minimum success percentage
             completes the task, even after its due date.
           </Text>
+          {updateTask.isError && (
+            <Text size="sm" c="red">
+              Unable to update progress. Please try again.
+            </Text>
+          )}
           {task.effectiveDue && (
             <Text size="xs" c="dimmed">
               Automatic deadline: {task.effectiveDue}. Manual completion is kept after the deadline.

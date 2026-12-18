@@ -15,6 +15,9 @@ export class PlanRepositoryImpl extends PlanRepository {
   listPlans(params?: PlanListParams) {
     return lifePlanApi.get<PlanListResponse>('/plans', { params });
   }
+  reorderPlan(input: { id: string; targetId: string; position: 'before' | 'after' }) {
+    return lifePlanApi.post<void, typeof input>('/plans/reorder', input);
+  }
   getPlan(id: string) {
     return lifePlanApi.get<PlanResponse>(`/plans/${encodeURIComponent(id)}`);
   }

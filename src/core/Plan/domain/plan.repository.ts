@@ -11,6 +11,7 @@ import type {
 
 export abstract class PlanRepository {
   abstract listPlans(params?: PlanListParams): Promise<PlanListResponse>;
+  abstract reorderPlan(input: { id: string; targetId: string; position: 'before' | 'after' }): Promise<void>;
   abstract getPlan(id: string): Promise<PlanResponse>;
   abstract createPlan(input: PlanInput): Promise<PlanResponse>;
   abstract updatePlan(id: string, input: Partial<PlanInput>): Promise<PlanResponse>;

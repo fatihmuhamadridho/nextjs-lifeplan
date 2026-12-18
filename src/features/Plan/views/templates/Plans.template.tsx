@@ -1,24 +1,41 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Badge, Box, Button, Group, Menu, Pagination, Select, Progress, Text, TextInput, Title } from '@mantine/core';
-import { IconDotsVertical, IconSearch } from '@tabler/icons-react';
+import { useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  ActionIcon,
+  Badge,
+  Box,
+  Button,
+  Group,
+  Menu,
+  Pagination,
+  Select,
+  Progress,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
+import { IconChevronDown, IconDotsVertical, IconGripVertical, IconSearch } from '@tabler/icons-react';
 import { CmsPageLayout } from '@components/CmsPageLayout';
 import type { Plan as PlanItem, PlanStatus } from '@core/Plan/domain/plan.interface';
 import { PlanDialog } from '../components/PlanDialog';
 import { CmsDialog } from '@components/CmsDialog';
-import { useDeletePlan, useListPlans } from '@core/Plan/infrastructure/plan.hook';
+import { useDeletePlan, useListPlans, useReorderPlan, useUpdatePlan } from '@core/Plan/infrastructure/plan.hook';
 import { useListGoals } from '@core/Goal/infrastructure/goal.hook';
 import styles from './Plans.module.css';
 
 const statusFilters = ['All Plans', 'In Progress', 'Completed', 'On Hold'] as const;
+const planStatuses: PlanStatus[] = ['Not Started', 'In Progress', 'Completed', 'On Hold'];
 
 export function PlansTemplate() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const plansQuery = useListPlans();
   const goalsQuery = useListGoals({ archived: false });
   const deletePlan = useDeletePlan();
+  const reorderPlan = useReorderPlan();
+  const updatePlan = useUpdatePlan();
   const plans = useMemo(() => plansQuery.data?.data ?? [], [plansQuery.data?.data]);
   const goalNames = goalsQuery.data?.data.map((item) => item.title) ?? [];
   const [page, setPage] = useState(1);
@@ -26,7 +43,19 @@ export function PlansTemplate() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<PlanItem | null>(null);
   const [deletingPlan, setDeletingPlan] = useState<PlanItem | null>(null);
-  const [status, setStatus] = useState<(typeof statusFilters)[number]>('All Plans');
+  const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const status =
+    statusFilters.find((filter) => filter.toLowerCase().replaceAll(' ', '-') === searchParams.get('tab')) ??
+    'All Plans';
+  const setStatus = (value: (typeof statusFilters)[number]) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value === 'All Plans') params.delete('tab');
+    else params.set('tab', value.toLowerCase().replaceAll(' ', '-'));
+    const query = params.toString();
+    router.replace(`${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`, { scroll: false });
+  };
   const [search, setSearch] = useState('');
   const [goal, setGoal] = useState('All Goals');
   const [sortByProgress, setSortByProgress] = useState(false);
@@ -117,7 +146,7 @@ export function PlansTemplate() {
               setPage(1);
             }}
             data={[
-              { value: 'updated', label: 'Sort by Updated' },
+              { value: 'updated', label: 'Custom order' },
               { value: 'progress', label: 'Sort by Progress' },
             ]}
             aria-label="Sort plans"
@@ -137,6 +166,16 @@ export function PlansTemplate() {
       {deletePlan.isError && (
         <Text c="red" mb="md">
           Unable to delete the selected plan.
+        </Text>
+      )}
+      {reorderPlan.isError && (
+        <Text c="red" mb="md">
+          Unable to change plan order. Please try again.
+        </Text>
+      )}
+      {updatePlan.isError && (
+        <Text c="red" mb="md">
+          Unable to update plan status. Please try again.
         </Text>
       )}
       {plansQuery.isLoading && (
@@ -159,6 +198,8 @@ export function PlansTemplate() {
                 return (
                   <tr
                     key={plan.id}
+                    data-plan-row={plan.id}
+                    className={`${draggingId === plan.id ? styles.dragging : ''} ${dragTarget === plan.id && draggingId !== plan.id ? styles.dropTarget : ''}`}
                     onClick={(event) => {
                       if (
                         event.target instanceof Element &&
@@ -169,7 +210,52 @@ export function PlansTemplate() {
                       router.push(`/plans/detail?id=${encodeURIComponent(plan.id)}`);
                     }}
                   >
-                    <td data-label="Plan name">{plan.name}</td>
+                    <td data-label="Plan name">
+                      <Box className={styles.planName}>
+                        <ActionIcon
+                          variant="subtle"
+                          className={styles.dragHandle}
+                          aria-label={`Drag to reorder ${plan.name}. Use the plan menu to move it with the keyboard.`}
+                          disabled={sortByProgress || reorderPlan.isPending || paginatedPlans.length < 2}
+                          onPointerDown={(event) => {
+                            if (event.button !== 0) return;
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                            drag.current = { id: plan.id, startY: event.clientY, moved: false };
+                          }}
+                          onPointerMove={(event) => {
+                            if (!drag.current || Math.abs(event.clientY - drag.current.startY) <= 5) return;
+                            drag.current.moved = true;
+                            setDraggingId(drag.current.id);
+                            const row = document
+                              .elementFromPoint(event.clientX, event.clientY)
+                              ?.closest<HTMLElement>('[data-plan-row]');
+                            setDragTarget(row?.dataset.planRow ?? null);
+                          }}
+                          onPointerUp={(event) => {
+                            const active = drag.current;
+                            const targetId = document
+                              .elementFromPoint(event.clientX, event.clientY)
+                              ?.closest<HTMLElement>('[data-plan-row]')?.dataset.planRow;
+                            drag.current = null;
+                            setDraggingId(null);
+                            setDragTarget(null);
+                            if (!active?.moved || !targetId || targetId === active.id) return;
+                            const from = visiblePlans.findIndex((item) => item.id === active.id);
+                            const to = visiblePlans.findIndex((item) => item.id === targetId);
+                            if (from >= 0 && to >= 0)
+                              reorderPlan.mutate({ id: active.id, targetId, position: from < to ? 'after' : 'before' });
+                          }}
+                          onPointerCancel={() => {
+                            drag.current = null;
+                            setDraggingId(null);
+                            setDragTarget(null);
+                          }}
+                        >
+                          <IconGripVertical size={18} />
+                        </ActionIcon>
+                        <span>{plan.name}</span>
+                      </Box>
+                    </td>
                     <td data-label="Goal">{plan.goal}</td>
                     <td data-label="Timeline">{plan.timeline}</td>
                     <td data-label="Progress">
@@ -179,20 +265,43 @@ export function PlansTemplate() {
                     <td data-label="Weekly plans">{plan.weeks}</td>
                     <td data-label="Tasks">{plan.tasks}</td>
                     <td data-label="Status">
-                      <Badge
-                        className={styles.statusBadge}
-                        color={
-                          plan.status === 'Completed'
-                            ? 'green'
-                            : plan.status === 'On Hold'
-                              ? 'orange'
-                              : plan.status === 'Not Started'
-                                ? 'gray'
-                                : 'blue'
-                        }
-                      >
-                        {plan.status}
-                      </Badge>
+                      <Menu position="bottom-start" shadow="md" withinPortal>
+                        <Menu.Target>
+                          <Badge
+                            component="button"
+                            type="button"
+                            aria-label={`Change status for ${plan.name}`}
+                            disabled={updatePlan.isPending}
+                            rightSection={<IconChevronDown size={12} />}
+                            className={styles.statusBadge}
+                            color={
+                              plan.status === 'Completed'
+                                ? 'green'
+                                : plan.status === 'On Hold'
+                                  ? 'orange'
+                                  : plan.status === 'Not Started'
+                                    ? 'gray'
+                                    : 'blue'
+                            }
+                          >
+                            {plan.status}
+                          </Badge>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                          {planStatuses.map((value) => (
+                            <Menu.Item
+                              key={value}
+                              onClick={() => updatePlan.mutate({ id: plan.id, input: { manualStatus: value } })}
+                            >
+                              {value}
+                            </Menu.Item>
+                          ))}
+                          <Menu.Divider />
+                          <Menu.Item onClick={() => updatePlan.mutate({ id: plan.id, input: { manualStatus: null } })}>
+                            Automatic from milestones
+                          </Menu.Item>
+                        </Menu.Dropdown>
+                      </Menu>
                     </td>
                     <td className={styles.rowActions} data-label="Actions" onClick={(event) => event.stopPropagation()}>
                       <Menu position="bottom-end" shadow="md" withinPortal>
@@ -207,6 +316,42 @@ export function PlansTemplate() {
                           </Button>
                         </Menu.Target>
                         <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
+                          <Menu.Item
+                            disabled={
+                              sortByProgress ||
+                              reorderPlan.isPending ||
+                              visiblePlans.findIndex((item) => item.id === plan.id) === 0
+                            }
+                            onClick={() => {
+                              const index = visiblePlans.findIndex((item) => item.id === plan.id);
+                              if (index > 0)
+                                reorderPlan.mutate({
+                                  id: plan.id,
+                                  targetId: visiblePlans[index - 1].id,
+                                  position: 'before',
+                                });
+                            }}
+                          >
+                            Move up
+                          </Menu.Item>
+                          <Menu.Item
+                            disabled={
+                              sortByProgress ||
+                              reorderPlan.isPending ||
+                              visiblePlans.findIndex((item) => item.id === plan.id) === visiblePlans.length - 1
+                            }
+                            onClick={() => {
+                              const index = visiblePlans.findIndex((item) => item.id === plan.id);
+                              if (index < visiblePlans.length - 1)
+                                reorderPlan.mutate({
+                                  id: plan.id,
+                                  targetId: visiblePlans[index + 1].id,
+                                  position: 'after',
+                                });
+                            }}
+                          >
+                            Move down
+                          </Menu.Item>
                           <Menu.Item onClick={() => setEditingPlan(plan)}>Edit Plan</Menu.Item>
                           <Menu.Item color="red" onClick={() => setDeletingPlan(plan)}>
                             Delete Plan

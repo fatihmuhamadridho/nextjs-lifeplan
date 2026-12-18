@@ -4,12 +4,12 @@ import { ActionIcon, Box, Menu, Text } from '@mantine/core';
 import { IconDotsVertical, IconPencil, IconTrash } from '@tabler/icons-react';
 import { CmsDialog } from '@components/CmsDialog';
 import type { Task } from '../data/tasks';
-import { useTasks } from '../data/taskStore';
+import { useDeleteTask } from '@core/Task/infrastructure/task.hook';
 import { TaskCreateDialog } from './TaskCreateDialog';
 import styles from '../templates/Tasks.module.css';
 
 export function TaskActions({ task }: { task: Task }) {
-  const [, setTasks] = useTasks();
+  const deleteTask = useDeleteTask();
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   return (
     <>
@@ -39,11 +39,15 @@ export function TaskActions({ task }: { task: Task }) {
           dialogClassName={styles.taskDialog}
           onClose={() => setDialog(null)}
           onSubmit={() => {
-            setTasks((items) => items.filter((item) => item.id !== task.id));
-            setDialog(null);
+            deleteTask.mutate(task.id, { onSuccess: () => setDialog(null) });
           }}
         >
           <Text size="sm">This task will be removed from all pages.</Text>
+          {deleteTask.isError && (
+            <Text size="sm" c="red">
+              Unable to delete this task. Please try again.
+            </Text>
+          )}
         </CmsDialog>
       )}
     </>

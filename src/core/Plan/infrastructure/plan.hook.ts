@@ -34,11 +34,25 @@ export function useGetPlan(id: string) {
     refetchOnWindowFocus: true,
   });
 }
+export function useReorderPlan() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; targetId: string; position: 'before' | 'after' }) => controller.reorderPlan(input),
+    onSettled: () => client.invalidateQueries({ queryKey: planKeys.all }),
+  });
+}
 export function useListWeeks(params?: WeekListParams, enabled = true) {
   return useQuery({
     queryKey: weekKeys.list(params),
     enabled,
     queryFn: () => fetchAllPages((page, limit) => controller.listWeeks({ ...params, page, limit })),
+  });
+}
+export function useWeekPage(params: WeekListParams, enabled = true) {
+  return useQuery({
+    queryKey: ['weeks', 'page', params],
+    enabled,
+    queryFn: () => controller.listWeeks(params),
   });
 }
 export function useGetWeek(id: string) {
@@ -77,6 +91,7 @@ export function useDeletePlan() {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: planKeys.all }),
+        client.invalidateQueries({ queryKey: ['milestones'] }),
         client.invalidateQueries({ queryKey: ['tasks'] }),
         client.invalidateQueries({ queryKey: ['goals'] }),
         client.invalidateQueries({ queryKey: ['reports'] }),

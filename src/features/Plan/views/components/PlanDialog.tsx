@@ -69,6 +69,7 @@ export function PlanDialog({ mode, onClose, plan, initialGoal }: PlanDialogProps
           tasks: plan?.tasks ?? 0,
           focus: focus.trim(),
           status,
+          ...(status !== (plan?.status ?? 'Not Started') ? { manualStatus: status } : {}),
         };
         const options = {
           onSuccess: onClose,

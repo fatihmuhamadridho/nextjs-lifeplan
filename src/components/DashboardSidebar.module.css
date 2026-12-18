@@ -210,7 +210,6 @@
   }
   .mobileToggle {
     display: flex;
-    margin-left: auto;
     width: 42px;
     height: 42px;
     border: 1px solid #e2e8f0;

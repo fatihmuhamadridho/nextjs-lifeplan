@@ -14,6 +14,7 @@ export type Task = {
   week?: string | null;
   manualStatus?: TaskStatus | null;
   effectiveDue?: string | null;
+  weekEnd?: string | null;
   status?: TaskStatus;
   reachedAt: string | null;
   createdAt: string;
@@ -21,6 +22,6 @@ export type Task = {
 };
 export type TaskInput = Pick<Task, 'title' | 'plan' | 'priority' | 'current' | 'target' | 'successThreshold'> &
   Partial<Pick<Task, 'due' | 'week' | 'manualStatus'>>;
-export type TaskListParams = { page?: number; limit?: number; plan?: string; week?: string };
+export type TaskListParams = { page?: number; limit?: number; plan?: string; week?: string; weekId?: string; goalId?: string; order?: 'week-desc' };
 export type TaskListResponse = PaginatedResponse<Task>;
 export type TaskResponse = DataResponse<Task>;
