@@ -196,8 +196,8 @@ export function ReportsTemplate() {
                   data={chartData}
                   dataKey="chartWeek"
                   series={[
-                    { name: 'successRate', label: 'Success Rate', color: 'teal.6' },
                     { name: 'failedRate', label: 'Failed Rate', color: 'red.6' },
+                    { name: 'successRate', label: 'Success Rate', color: 'teal.6' },
                   ]}
                   tooltipProps={{
                     content: ({ active, label }) => {
@@ -250,7 +250,7 @@ export function ReportsTemplate() {
                   tickLine="none"
                   strokeWidth={3}
                   withLegend
-                  legendProps={{ itemSorter: null }}
+                  legendProps={{ itemSorter: (item) => (item.value === 'Success Rate' ? 0 : 1) }}
                   styles={{ legend: { justifyContent: 'flex-start' } }}
                   yAxisProps={{ domain: [0, 100], ticks: [0, 25, 50, 75, 100], tickFormatter: (value) => `${value}%` }}
                   valueFormatter={(value) => `${value.toFixed(0)}%`}
