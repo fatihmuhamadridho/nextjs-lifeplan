@@ -52,6 +52,7 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
   const [dragTarget, setDragTarget] = useState<string | null>(null);
   const items = query.data?.data ?? [];
   const [editing, setEditing] = useState<Milestone | null>(null);
+  const [duplicating, setDuplicating] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Milestone | null>(null);
   const [filter, setFilter] = useState<string | null>('All periods');
@@ -85,6 +86,7 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
           leftSection={<IconPlus size={16} />}
           onClick={() => {
             setEditing(null);
+            setDuplicating(false);
             setSelectedPlan(null);
             setTitle('');
             setPeriod('Monthly');
@@ -380,6 +382,9 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                             <Menu.Item
                               onClick={() => {
                                 setEditing(item);
+                                setDuplicating(false);
+                                create.reset();
+                                update.reset();
                                 setSelectedPlan(item.planId);
                                 setTitle(item.title);
                                 setPeriod(item.period);
@@ -392,6 +397,25 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                               }}
                             >
                               Edit milestone
+                            </Menu.Item>
+                            <Menu.Item
+                              onClick={() => {
+                                setEditing(null);
+                                setDuplicating(true);
+                                setSelectedPlan(item.planId);
+                                setTitle(item.title);
+                                setPeriod(item.period);
+                                setDue(item.due);
+                                setQuarter(`Q${Math.ceil((dayjs(item.due).month() + 1) / 3)}`);
+                                setQuarterYear(dayjs(item.due).year());
+                                setTarget(item.target);
+                                setNote(item.note);
+                                create.reset();
+                                update.reset();
+                                setOpened(true);
+                              }}
+                            >
+                              Duplicate milestone
                             </Menu.Item>
                             <Menu.Item color="red" onClick={() => setDeleting(item)}>
                               Delete milestone
@@ -419,7 +443,7 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
           setOpened(false);
           setEditing(null);
         }}
-        title={editing ? 'Edit milestone' : 'Add milestone'}
+        title={editing ? 'Edit milestone' : duplicating ? 'Duplicate milestone' : 'Add milestone'}
         centered
       >
         <form
@@ -535,7 +559,7 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                 Cancel
               </Button>
               <Button type="submit" loading={create.isPending || update.isPending}>
-                {editing ? 'Save changes' : 'Add milestone'}
+                {editing ? 'Save changes' : duplicating ? 'Duplicate milestone' : 'Add milestone'}
               </Button>
             </Group>
           </Stack>
