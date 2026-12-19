@@ -188,7 +188,7 @@ export function PlansTemplate() {
           <table className={styles.table}>
             <thead>
               <tr>
-                {['PLAN NAME', 'GOAL', 'TIMELINE', 'PROGRESS', 'WEEKLY PLANS', 'TASKS', 'STATUS', ''].map((column) => (
+                {['PLAN NAME', 'GOAL', 'TIMELINE', 'PROGRESS', 'MILESTONES', 'WEEKLY PLANS', 'TASKS', 'STATUS', ''].map((column) => (
                   <th key={column}>{column}</th>
                 ))}
               </tr>
@@ -262,6 +262,7 @@ export function PlansTemplate() {
                       <b>{plan.progress}%</b>
                       <Progress value={plan.progress} size="sm" color="teal" />
                     </td>
+                    <td data-label="Milestones">{plan.milestoneCount ?? '—'}</td>
                     <td data-label="Weekly plans">{plan.weeks}</td>
                     <td data-label="Tasks">{plan.tasks}</td>
                     <td data-label="Status">

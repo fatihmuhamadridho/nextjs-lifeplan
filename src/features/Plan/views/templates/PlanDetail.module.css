@@ -208,11 +208,32 @@
   border-radius: 10px;
   background: #fff;
 }
-.taskRow > p {
+.taskTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.taskTitle > p {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
   font-weight: 500;
+}
+.dragHandle {
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+  color: #8195ad;
+}
+.dragHandle:active {
+  cursor: grabbing;
+}
+.dragging {
+  opacity: 0.5;
+}
+.dropTarget {
+  box-shadow: inset 0 2px #228be6;
 }
 .taskProgress {
   min-width: 0;
@@ -294,7 +315,7 @@
     gap: 12px;
     padding: 14px;
   }
-  .taskRow > p {
+  .taskTitle {
     grid-column: 1 / -1;
   }
   .taskProgress {

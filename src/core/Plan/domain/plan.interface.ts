@@ -9,6 +9,7 @@ export type Plan = {
   progress: number;
   weeks: number;
   tasks: number;
+  milestoneCount?: number;
   focus: string;
   status: PlanStatus;
   manualStatus?: PlanStatus | null;

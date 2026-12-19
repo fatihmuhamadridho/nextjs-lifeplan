@@ -77,8 +77,9 @@ export function DashboardTemplate({
   const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const dashboardTasks = tasks.filter(
     (task) =>
-      ['To Do', 'In Progress'].includes(taskStatus(task)) ||
-      (taskStatus(task) === 'Completed' && task.weekEnd && task.weekEnd >= localDate)
+      (!task.weekStart || task.weekStart <= localDate) &&
+      (['To Do', 'In Progress'].includes(taskStatus(task)) ||
+        (taskStatus(task) === 'Completed' && task.weekEnd && task.weekEnd >= localDate))
   );
   const taskPages = Math.max(1, Math.ceil(dashboardTasks.length / 8));
   const currentTaskPage = Math.min(taskPage, taskPages);
@@ -113,7 +114,7 @@ export function DashboardTemplate({
               </Button>
             </Group>
             {dashboardTasks.length === 0 && !tasksQuery.isLoading && (
-              <Text>No active tasks or completed tasks from upcoming weeks.</Text>
+              <Text>No tasks to follow right now.</Text>
             )}
             {dashboardTasks.slice((currentTaskPage - 1) * 8, currentTaskPage * 8).map((task, index) => (
               <Box

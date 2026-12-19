@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Alert,
+  ActionIcon,
   Badge,
   Box,
   Button,
@@ -18,7 +19,13 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core';
-import { IconBriefcase, IconCalendarEvent, IconChevronDown, IconDotsVertical } from '@tabler/icons-react';
+import {
+  IconBriefcase,
+  IconCalendarEvent,
+  IconChevronDown,
+  IconDotsVertical,
+  IconGripVertical,
+} from '@tabler/icons-react';
 import { CmsPageLayout } from '@components/CmsPageLayout';
 import { CmsDialog } from '@components/CmsDialog';
 import { PlanDialog } from '../components/PlanDialog';
@@ -33,7 +40,7 @@ import {
   useDeleteWeek,
 } from '@core/Plan/infrastructure/plan.hook';
 import { useListGoals } from '@core/Goal/infrastructure/goal.hook';
-import { useListTasks, useTaskPage } from '@core/Task/infrastructure/task.hook';
+import { useListTasks, useReorderTask, useTaskPage } from '@core/Task/infrastructure/task.hook';
 import { taskStatus } from '@features/Task/views/data/tasks';
 import { TaskCreateDialog } from '@features/Task/views/components/TaskCreateDialog';
 import { TaskProgress, TaskStatusBadge } from '@features/Task/views/components/TaskProgress';
@@ -50,6 +57,11 @@ export function PlanDetailTemplate() {
   const goalsQuery = useListGoals();
   const deletePlan = useDeletePlan();
   const deleteWeek = useDeleteWeek();
+  const reorderTask = useReorderTask();
+  const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
+  const suppressDragClick = useRef(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
   const plans = plansQuery.data?.data ?? [];
   const activePlan = plans.find((plan) => plan.id === requestedPlanId) ?? plans[0];
   const goal = goalsQuery.data?.data.find((item) => item.title === activePlan?.goal);
@@ -121,26 +133,120 @@ export function PlanDetailTemplate() {
   const [taskWeek, setTaskWeek] = useState<string | null>(null);
   const [weekAction, setWeekAction] = useState<{ type: 'edit' | 'delete' | 'duplicate'; week: Week } | null>(null);
 
-  const renderTasks = (week: string, preview = false) => (
-    <Box className={styles.taskList}>
-      {tasks
-        .filter(
-          (task) =>
-            ((task.week ?? '') === week ||
-              (tab === 'Weekly Plans' && task.week === expanded?.id) ||
-              (tab === 'Tasks' && weeks.some((item) => item.id === task.week && item.week === week))) &&
-            (!preview || taskStatus(task) !== 'Completed')
-        )
-        .slice(0, preview ? 3 : undefined)
-        .map((task) => (
-          <Box key={task.id} className={styles.taskRow}>
-            <Text
-              size="13px"
-              td={taskStatus(task) === 'Completed' ? 'line-through' : undefined}
-              c={taskStatus(task) === 'Completed' ? 'dimmed' : undefined}
-            >
-              {task.title}
-            </Text>
+  const renderTasks = (week: string, preview = false) => {
+    const weekTasks = tasks
+      .filter(
+        (task) =>
+          ((task.week ?? '') === week ||
+            (tab === 'Weekly Plans' && task.week === expanded?.id) ||
+            (tab === 'Tasks' && weeks.some((item) => item.id === task.week && item.week === week))) &&
+          (!preview || taskStatus(task) !== 'Completed')
+      )
+      .slice(0, preview ? 3 : undefined);
+    const canReorder = (tab === 'Weekly Plans' || tab === 'Tasks') && weekTasks.length > 1;
+    return (
+      <Box className={styles.taskList}>
+        {(tab === 'Weekly Plans' || tab === 'Tasks') && reorderTask.isError && (
+          <Alert color="red">Unable to reorder tasks. Please try again.</Alert>
+        )}
+        {weekTasks.map((task, index) => (
+          <Box
+            key={task.id}
+            data-week-task-row={task.id}
+            className={`${styles.taskRow} ${dragging === String(task.id) ? styles.dragging : ''} ${dragTarget === String(task.id) && dragging !== String(task.id) ? styles.dropTarget : ''}`}
+          >
+            <Box className={styles.taskTitle}>
+              {canReorder && (
+                <Menu withinPortal position="bottom-start">
+                  <Menu.Target>
+                    <ActionIcon
+                      variant="subtle"
+                      className={styles.dragHandle}
+                      aria-label={`Reorder ${task.title}`}
+                      disabled={reorderTask.isPending}
+                      onPointerDown={(event) => {
+                        if (event.button !== 0) return;
+                        suppressDragClick.current = false;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        drag.current = { id: String(task.id), startY: event.clientY, moved: false };
+                      }}
+                      onPointerMove={(event) => {
+                        if (!drag.current || Math.abs(event.clientY - drag.current.startY) <= 5) return;
+                        drag.current.moved = true;
+                        setDragging(drag.current.id);
+                        setDragTarget(
+                          document
+                            .elementFromPoint(event.clientX, event.clientY)
+                            ?.closest<HTMLElement>('[data-week-task-row]')?.dataset.weekTaskRow ?? null
+                        );
+                      }}
+                      onPointerUp={(event) => {
+                        const active = drag.current;
+                        suppressDragClick.current = Boolean(active?.moved);
+                        const targetId = document
+                          .elementFromPoint(event.clientX, event.clientY)
+                          ?.closest<HTMLElement>('[data-week-task-row]')?.dataset.weekTaskRow;
+                        drag.current = null;
+                        setDragging(null);
+                        setDragTarget(null);
+                        if (!active?.moved || !targetId || targetId === active.id) return;
+                        const from = weekTasks.findIndex((item) => String(item.id) === active.id);
+                        const to = weekTasks.findIndex((item) => String(item.id) === targetId);
+                        if (from >= 0 && to >= 0)
+                          reorderTask.mutate({ id: active.id, targetId, position: from < to ? 'after' : 'before' });
+                      }}
+                      onPointerCancel={() => {
+                        drag.current = null;
+                        setDragging(null);
+                        setDragTarget(null);
+                      }}
+                      onClickCapture={(event) => {
+                        if (suppressDragClick.current) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          suppressDragClick.current = false;
+                        }
+                      }}
+                    >
+                      <IconGripVertical size={17} />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item
+                      disabled={index === 0 || reorderTask.isPending}
+                      onClick={() =>
+                        reorderTask.mutate({
+                          id: String(task.id),
+                          targetId: String(weekTasks[index - 1].id),
+                          position: 'before',
+                        })
+                      }
+                    >
+                      Move up
+                    </Menu.Item>
+                    <Menu.Item
+                      disabled={index === weekTasks.length - 1 || reorderTask.isPending}
+                      onClick={() =>
+                        reorderTask.mutate({
+                          id: String(task.id),
+                          targetId: String(weekTasks[index + 1].id),
+                          position: 'after',
+                        })
+                      }
+                    >
+                      Move down
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              )}
+              <Text
+                size="13px"
+                td={taskStatus(task) === 'Completed' ? 'line-through' : undefined}
+                c={taskStatus(task) === 'Completed' ? 'dimmed' : undefined}
+              >
+                {task.title}
+              </Text>
+            </Box>
             <Box className={styles.taskProgress}>
               <TaskProgress task={task} />
             </Box>
@@ -152,8 +258,9 @@ export function PlanDetailTemplate() {
             </Box>
           </Box>
         ))}
-    </Box>
-  );
+      </Box>
+    );
+  };
 
   const renderWeekActions = (week: Week) => (
     <Box onClick={(event) => event.stopPropagation()}>

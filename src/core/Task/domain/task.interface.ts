@@ -14,6 +14,7 @@ export type Task = {
   week?: string | null;
   manualStatus?: TaskStatus | null;
   effectiveDue?: string | null;
+  weekStart?: string | null;
   weekEnd?: string | null;
   status?: TaskStatus;
   reachedAt: string | null;
