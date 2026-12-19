@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TaskController } from '../domain/task.controller';
 import type { TaskInput, TaskListParams } from '../domain/task.interface';
 import { fetchAllPages } from '@services/api-pagination.service';
+import { lifePlanApi } from '@services/axios.service';
 
 const controller = new TaskController();
 const keys = {
@@ -23,6 +24,14 @@ export function useListTasks(params?: TaskListParams, enabled = true) {
     queryFn: () => fetchAllPages((page, limit) => controller.list({ ...params, page, limit })),
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
+  });
+}
+export function useReorderTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; targetId: string; position: 'before' | 'after' }) =>
+      lifePlanApi.post<void, typeof input>('/tasks/reorder', input),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.all }),
   });
 }
 export function useTaskPage(params: TaskListParams, enabled = true) {

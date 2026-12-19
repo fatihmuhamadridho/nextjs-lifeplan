@@ -22,6 +22,14 @@ export function useListGoals(params?: GoalListParams) {
   });
 }
 
+export function useReorderGoal() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; targetId: string; position: 'before' | 'after' }) => controller.reorder(input),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.all }),
+  });
+}
+
 export function useGetGoal(id: string) {
   return useQuery({
     queryKey: keys.detail(id),

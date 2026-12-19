@@ -2,18 +2,20 @@
 
 import { CmsBreadcrumbs } from '@components/CmsBreadcrumbs';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { taskStatus } from '@features/Task/views/data/tasks';
 import { useTasks } from '@features/Task/views/data/taskStore';
 import { TaskActions } from '@features/Task/views/components/TaskActions';
-import { TaskStatusBadge } from '@features/Task/views/components/TaskProgress';
+import { TaskProgress, TaskStatusBadge } from '@features/Task/views/components/TaskProgress';
 import {
   Alert,
+  ActionIcon,
   Badge,
   Box,
   Button,
   Group,
+  Menu,
   Paper,
   Pagination,
   Progress,
@@ -22,13 +24,22 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { IconActivity, IconCheck, IconClock, IconTarget, IconStar, IconArrowRight } from '@tabler/icons-react';
+import {
+  IconActivity,
+  IconCheck,
+  IconClock,
+  IconGripVertical,
+  IconTarget,
+  IconStar,
+  IconArrowRight,
+} from '@tabler/icons-react';
 import styles from './Dashboard.module.css';
 import { DashboardSidebar } from '@components/DashboardSidebar';
 import { DashboardNavbar } from '@components/DashboardNavbar';
 import { useListGoals } from '@core/Goal/infrastructure/goal.hook';
 import { useListPlans } from '@core/Plan/infrastructure/plan.hook';
 import { useGetVision } from '@core/Vision/infrastructure/vision.hook';
+import { useReorderTask } from '@core/Task/infrastructure/task.hook';
 
 export function DashboardTemplate({
   userName,
@@ -43,6 +54,11 @@ export function DashboardTemplate({
   const [taskPage, setTaskPage] = useState(1);
   const router = useRouter();
   const [tasks, , tasksQuery] = useTasks();
+  const reorder = useReorderTask();
+  const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
+  const suppressDragClick = useRef(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
   const goalsQuery = useListGoals({ archived: false });
   const plansQuery = useListPlans();
   const visionQuery = useGetVision();
@@ -56,15 +72,14 @@ export function DashboardTemplate({
     : 0;
   const completedPlans = plans.filter((plan) => plan.status === 'Completed').length;
   const activePlans = plans.filter((plan) => plan.status === 'In Progress');
-  const pendingTasks = tasks
-    .filter((task) => ['To Do', 'In Progress'].includes(taskStatus(task)))
-    .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
+  const pendingTasks = tasks.filter((task) => ['To Do', 'In Progress'].includes(taskStatus(task)));
   const today = new Date();
   const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const dashboardTasks = [
-    ...pendingTasks,
-    ...tasks.filter((task) => taskStatus(task) === 'Completed' && task.weekEnd && task.weekEnd >= localDate),
-  ];
+  const dashboardTasks = tasks.filter(
+    (task) =>
+      ['To Do', 'In Progress'].includes(taskStatus(task)) ||
+      (taskStatus(task) === 'Completed' && task.weekEnd && task.weekEnd >= localDate)
+  );
   const taskPages = Math.max(1, Math.ceil(dashboardTasks.length / 8));
   const currentTaskPage = Math.min(taskPage, taskPages);
   const topGoals = [...goals].sort((a, b) => b.progress - a.progress).slice(0, 4);
@@ -78,6 +93,11 @@ export function DashboardTemplate({
           {(tasksQuery.isError || goalsQuery.isError || plansQuery.isError || visionQuery.isError) && (
             <Alert color="red" mb="md">
               Unable to load some dashboard data. Refresh the page and try again.
+            </Alert>
+          )}
+          {reorder.isError && (
+            <Alert color="red" mb="md">
+              Unable to change task order. Please try again.
             </Alert>
           )}
           {(tasksQuery.isLoading || goalsQuery.isLoading || plansQuery.isLoading || visionQuery.isLoading) && (
@@ -95,9 +115,93 @@ export function DashboardTemplate({
             {dashboardTasks.length === 0 && !tasksQuery.isLoading && (
               <Text>No active tasks or completed tasks from upcoming weeks.</Text>
             )}
-            {dashboardTasks.slice((currentTaskPage - 1) * 8, currentTaskPage * 8).map((task) => (
-              <Box key={task.id} className={styles.task}>
-                <IconClock size={15} />
+            {dashboardTasks.slice((currentTaskPage - 1) * 8, currentTaskPage * 8).map((task, index) => (
+              <Box
+                key={task.id}
+                data-dashboard-task={task.id}
+                className={`${styles.task} ${dragging === String(task.id) ? styles.dragging : ''} ${dragTarget === String(task.id) && dragging !== String(task.id) ? styles.dropTarget : ''}`}
+              >
+                <Menu withinPortal position="bottom-start">
+                  <Menu.Target>
+                    <ActionIcon
+                      variant="subtle"
+                      className={styles.dragHandle}
+                      aria-label={`Reorder ${task.title}`}
+                      disabled={reorder.isPending || dashboardTasks.length < 2}
+                      onPointerDown={(event) => {
+                        if (event.button !== 0) return;
+                        suppressDragClick.current = false;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        drag.current = { id: String(task.id), startY: event.clientY, moved: false };
+                      }}
+                      onPointerMove={(event) => {
+                        if (!drag.current || Math.abs(event.clientY - drag.current.startY) <= 5) return;
+                        drag.current.moved = true;
+                        setDragging(drag.current.id);
+                        setDragTarget(
+                          document
+                            .elementFromPoint(event.clientX, event.clientY)
+                            ?.closest<HTMLElement>('[data-dashboard-task]')?.dataset.dashboardTask ?? null
+                        );
+                      }}
+                      onPointerUp={(event) => {
+                        const active = drag.current;
+                        suppressDragClick.current = Boolean(active?.moved);
+                        const targetId = document
+                          .elementFromPoint(event.clientX, event.clientY)
+                          ?.closest<HTMLElement>('[data-dashboard-task]')?.dataset.dashboardTask;
+                        drag.current = null;
+                        setDragging(null);
+                        setDragTarget(null);
+                        if (!active?.moved || !targetId || targetId === active.id) return;
+                        const from = dashboardTasks.findIndex((item) => String(item.id) === active.id);
+                        const to = dashboardTasks.findIndex((item) => String(item.id) === targetId);
+                        if (from >= 0 && to >= 0)
+                          reorder.mutate({ id: active.id, targetId, position: from < to ? 'after' : 'before' });
+                      }}
+                      onPointerCancel={() => {
+                        drag.current = null;
+                        setDragging(null);
+                        setDragTarget(null);
+                      }}
+                      onClickCapture={(event) => {
+                        if (suppressDragClick.current) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          suppressDragClick.current = false;
+                        }
+                      }}
+                    >
+                      <IconGripVertical size={16} />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item
+                      disabled={(currentTaskPage - 1) * 8 + index === 0 || reorder.isPending}
+                      onClick={() =>
+                        reorder.mutate({
+                          id: String(task.id),
+                          targetId: String(dashboardTasks[(currentTaskPage - 1) * 8 + index - 1].id),
+                          position: 'before',
+                        })
+                      }
+                    >
+                      Move up
+                    </Menu.Item>
+                    <Menu.Item
+                      disabled={(currentTaskPage - 1) * 8 + index === dashboardTasks.length - 1 || reorder.isPending}
+                      onClick={() =>
+                        reorder.mutate({
+                          id: String(task.id),
+                          targetId: String(dashboardTasks[(currentTaskPage - 1) * 8 + index + 1].id),
+                          position: 'after',
+                        })
+                      }
+                    >
+                      Move down
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
                 <Box style={{ flex: 1, minWidth: 0 }}>
                   <Text size="xs" fw={600}>
                     {task.title}
@@ -106,8 +210,15 @@ export function DashboardTemplate({
                     {task.plan}
                   </Text>
                 </Box>
-                <TaskStatusBadge task={task} />
-                <TaskActions task={task} />
+                <Box className={styles.taskProgress}>
+                  <TaskProgress task={task} />
+                </Box>
+                <Box className={styles.taskStatus}>
+                  <TaskStatusBadge task={task} />
+                </Box>
+                <Box className={styles.taskActions}>
+                  <TaskActions task={task} />
+                </Box>
               </Box>
             ))}
             {taskPages > 1 && (

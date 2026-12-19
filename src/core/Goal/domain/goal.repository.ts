@@ -10,6 +10,7 @@ import type {
 } from './goal.interface';
 
 export abstract class GoalRepository {
+  abstract reorder(input: { id: string; targetId: string; position: 'before' | 'after' }): Promise<void>;
   abstract list(params?: GoalListParams): Promise<GoalListResponse>;
   abstract get(id: string): Promise<GoalResponse>;
   abstract create(input: GoalInput): Promise<GoalResponse>;

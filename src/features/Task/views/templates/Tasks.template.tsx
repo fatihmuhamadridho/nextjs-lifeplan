@@ -1,14 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Anchor,
+  ActionIcon,
+  Alert,
   Badge,
   Box,
   Button,
   Group,
+  Menu,
   Pagination,
   Paper,
   Select,
@@ -17,7 +20,7 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
-import { IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconGripVertical, IconPlus, IconSearch } from '@tabler/icons-react';
 import { CmsPageLayout } from '@components/CmsPageLayout';
 import { TaskCreateDialog } from '../components/TaskCreateDialog';
 import styles from './Tasks.module.css';
@@ -28,6 +31,7 @@ import { TaskProgress, TaskStatusBadge } from '../components/TaskProgress';
 import { TaskActions } from '../components/TaskActions';
 import { useListPlans } from '@core/Plan/infrastructure/plan.hook';
 import { useListGoals } from '@core/Goal/infrastructure/goal.hook';
+import { useReorderTask } from '@core/Task/infrastructure/task.hook';
 
 export function TasksTemplate() {
   const router = useRouter();
@@ -35,6 +39,11 @@ export function TasksTemplate() {
   const [tasks, , tasksQuery] = useTasks();
   const plansQuery = useListPlans();
   const goalsQuery = useListGoals();
+  const reorder = useReorderTask();
+  const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
+  const suppressDragClick = useRef(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
   const plans = plansQuery.data?.data ?? [];
   const goals = goalsQuery.data?.data ?? [];
   const [search, setSearch] = useState('');
@@ -87,6 +96,11 @@ export function TasksTemplate() {
           Unable to load task data. Refresh the page and try again.
         </Text>
       )}
+      {reorder.isError && (
+        <Alert color="red" mb="md">
+          Unable to change task order. Please try again.
+        </Alert>
+      )}
       {(tasksQuery.isLoading || plansQuery.isLoading || goalsQuery.isLoading) && (
         <Text c="dimmed" mb="md">
           Loading tasks…
@@ -131,12 +145,99 @@ export function TasksTemplate() {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {paginatedTasks.map((task) => (
-                <Table.Tr key={task.id}>
+              {paginatedTasks.map((task, index) => (
+                <Table.Tr
+                  key={task.id}
+                  data-task-row={task.id}
+                  className={`${dragging === String(task.id) ? styles.dragging : ''} ${dragTarget === String(task.id) && dragging !== String(task.id) ? styles.dropTarget : ''}`}
+                >
                   <Table.Td>
-                    <Text fw={600} size="sm">
-                      {task.title}
-                    </Text>
+                    <Group wrap="nowrap" gap="xs">
+                      <Menu withinPortal position="bottom-start">
+                        <Menu.Target>
+                          <ActionIcon
+                            variant="subtle"
+                            className={styles.dragHandle}
+                            aria-label={`Reorder ${task.title}`}
+                            disabled={reorder.isPending || visible.length < 2}
+                            onPointerDown={(event) => {
+                              if (event.button !== 0) return;
+                              suppressDragClick.current = false;
+                              event.currentTarget.setPointerCapture(event.pointerId);
+                              drag.current = { id: String(task.id), startY: event.clientY, moved: false };
+                            }}
+                            onPointerMove={(event) => {
+                              if (!drag.current || Math.abs(event.clientY - drag.current.startY) <= 5) return;
+                              drag.current.moved = true;
+                              setDragging(drag.current.id);
+                              setDragTarget(
+                                document
+                                  .elementFromPoint(event.clientX, event.clientY)
+                                  ?.closest<HTMLElement>('[data-task-row]')?.dataset.taskRow ?? null
+                              );
+                            }}
+                            onPointerUp={(event) => {
+                              const active = drag.current;
+                              suppressDragClick.current = Boolean(active?.moved);
+                              const targetId = document
+                                .elementFromPoint(event.clientX, event.clientY)
+                                ?.closest<HTMLElement>('[data-task-row]')?.dataset.taskRow;
+                              drag.current = null;
+                              setDragging(null);
+                              setDragTarget(null);
+                              if (!active?.moved || !targetId || targetId === active.id) return;
+                              const from = visible.findIndex((item) => String(item.id) === active.id);
+                              const to = visible.findIndex((item) => String(item.id) === targetId);
+                              if (from >= 0 && to >= 0)
+                                reorder.mutate({ id: active.id, targetId, position: from < to ? 'after' : 'before' });
+                            }}
+                            onPointerCancel={() => {
+                              drag.current = null;
+                              setDragging(null);
+                              setDragTarget(null);
+                            }}
+                            onClickCapture={(event) => {
+                              if (suppressDragClick.current) {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                suppressDragClick.current = false;
+                              }
+                            }}
+                          >
+                            <IconGripVertical size={17} />
+                          </ActionIcon>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                          <Menu.Item
+                            disabled={startIndex + index === 0 || reorder.isPending}
+                            onClick={() =>
+                              reorder.mutate({
+                                id: String(task.id),
+                                targetId: String(visible[startIndex + index - 1].id),
+                                position: 'before',
+                              })
+                            }
+                          >
+                            Move up
+                          </Menu.Item>
+                          <Menu.Item
+                            disabled={startIndex + index === visible.length - 1 || reorder.isPending}
+                            onClick={() =>
+                              reorder.mutate({
+                                id: String(task.id),
+                                targetId: String(visible[startIndex + index + 1].id),
+                                position: 'after',
+                              })
+                            }
+                          >
+                            Move down
+                          </Menu.Item>
+                        </Menu.Dropdown>
+                      </Menu>
+                      <Text fw={600} size="sm">
+                        {task.title}
+                      </Text>
+                    </Group>
                   </Table.Td>
                   <Table.Td>
                     {plans.find((item) => item.name === task.plan) ? (

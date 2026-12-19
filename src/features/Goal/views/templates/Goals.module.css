@@ -60,6 +60,26 @@
   border-radius: 14px;
 }
 
+.dragHandle {
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  color: #7b8ca4;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+.dragging {
+  opacity: 0.5;
+}
+
+.dropTarget {
+  border-color: #2864e8;
+  box-shadow: 0 0 0 1px #2864e8;
+}
+
 .goalIcon {
   display: grid;
   width: 46px;
@@ -107,7 +127,7 @@
 @media (max-width: 760px) {
   .goalRow {
     display: grid;
-    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-columns: 28px 46px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
     min-height: 0;
@@ -116,12 +136,12 @@
 
   .goalInfo {
     min-width: 0;
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
   }
 
-  .goalRow > button {
-    grid-column: 3;
+  .goalActions {
+    grid-column: 4;
     grid-row: 1;
   }
 
@@ -153,7 +173,7 @@
 @media (min-width: 761px) and (max-width: 1050px) {
   .goalRow {
     display: grid;
-    grid-template-columns: 46px minmax(0, 1fr) minmax(220px, 38%) 36px;
+    grid-template-columns: 28px 46px minmax(0, 1fr) minmax(220px, 38%) 36px;
     gap: 12px;
   }
 
@@ -162,14 +182,14 @@
   }
 
   .metrics {
-    grid-column: 3;
+    grid-column: 4;
     grid-row: 1;
     width: 100%;
     min-width: 0;
   }
 
-  .goalRow > button {
-    grid-column: 4;
+  .goalActions {
+    grid-column: 5;
     grid-row: 1;
   }
 }

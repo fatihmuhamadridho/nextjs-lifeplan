@@ -1,16 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Alert, Box, Button, Group, Menu, Paper, Progress, Text, Title } from '@mantine/core';
-import { IconArchive, IconDotsVertical, IconPlus, IconTarget } from '@tabler/icons-react';
+import { ActionIcon, Alert, Box, Button, Group, Menu, Paper, Progress, Text, Title } from '@mantine/core';
+import { IconArchive, IconDotsVertical, IconGripVertical, IconPlus, IconTarget } from '@tabler/icons-react';
 import { CmsPageLayout } from '@components/CmsPageLayout';
 import { GoalCategoryIcon } from '@components/GoalCategoryIcon';
 import { CmsDialog } from '@components/CmsDialog';
 import { GoalDialog } from '../components/GoalDialog';
 import styles from './Goals.module.css';
-import { useDeleteGoal, useListGoals, useUpdateGoal } from '@core/Goal/infrastructure/goal.hook';
+import { useDeleteGoal, useListGoals, useReorderGoal, useUpdateGoal } from '@core/Goal/infrastructure/goal.hook';
 import type { Goal } from '@core/Goal/domain/goal.interface';
 
 export function GoalsTemplate() {
@@ -31,6 +31,10 @@ export function GoalsTemplate() {
   const goalsQuery = useListGoals({ archived: showArchived });
   const updateGoal = useUpdateGoal();
   const deleteGoal = useDeleteGoal();
+  const reorderGoal = useReorderGoal();
+  const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const visibleGoals = goalsQuery.data?.data ?? [];
 
   return (
@@ -65,6 +69,11 @@ export function GoalsTemplate() {
           {actionError}
         </Alert>
       )}
+      {reorderGoal.isError && (
+        <Alert color="red" mb="md">
+          Unable to change goal order. Please try again.
+        </Alert>
+      )}
       {goalsQuery.isLoading && (
         <Text c="dimmed" py="lg">
           Loading goals…
@@ -92,10 +101,54 @@ export function GoalsTemplate() {
             </Button>
           </Paper>
         )}
-        {visibleGoals.map((goal) => {
-          const index = visibleGoals.indexOf(goal);
+        {visibleGoals.map((goal, index) => {
           return (
-            <Paper className={styles.goalRow} key={goal.id}>
+            <Paper
+              className={`${styles.goalRow} ${dragTarget === goal.id && draggingId !== goal.id ? styles.dropTarget : ''} ${draggingId === goal.id ? styles.dragging : ''}`}
+              key={goal.id}
+              data-goal-row={goal.id}
+            >
+              <ActionIcon
+                variant="subtle"
+                className={styles.dragHandle}
+                aria-label={`Drag to reorder ${goal.title}. Use the goal menu to move it with the keyboard.`}
+                disabled={reorderGoal.isPending || visibleGoals.length < 2}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  drag.current = { id: goal.id, startY: event.clientY, moved: false };
+                }}
+                onPointerMove={(event) => {
+                  if (!drag.current || Math.abs(event.clientY - drag.current.startY) <= 5) return;
+                  drag.current.moved = true;
+                  setDraggingId(drag.current.id);
+                  setDragTarget(
+                    document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-goal-row]')
+                      ?.dataset.goalRow ?? null
+                  );
+                }}
+                onPointerUp={(event) => {
+                  const active = drag.current;
+                  const targetId = document
+                    .elementFromPoint(event.clientX, event.clientY)
+                    ?.closest<HTMLElement>('[data-goal-row]')?.dataset.goalRow;
+                  drag.current = null;
+                  setDraggingId(null);
+                  setDragTarget(null);
+                  if (!active?.moved || !targetId || targetId === active.id) return;
+                  const from = visibleGoals.findIndex((item) => item.id === active.id);
+                  const to = visibleGoals.findIndex((item) => item.id === targetId);
+                  if (from >= 0 && to >= 0)
+                    reorderGoal.mutate({ id: active.id, targetId, position: from < to ? 'after' : 'before' });
+                }}
+                onPointerCancel={() => {
+                  drag.current = null;
+                  setDraggingId(null);
+                  setDragTarget(null);
+                }}
+              >
+                <IconGripVertical size={19} />
+              </ActionIcon>
               <Box className={styles.goalIcon} style={{ backgroundColor: goal.color }}>
                 <GoalCategoryIcon index={index} />
               </Box>
@@ -118,11 +171,27 @@ export function GoalsTemplate() {
               </Box>
               <Menu position="bottom-end" withinPortal shadow="md" width={170} offset={6}>
                 <Menu.Target>
-                  <Button variant="subtle" aria-label={`Actions for ${goal.title}`}>
+                  <Button className={styles.goalActions} variant="subtle" aria-label={`Actions for ${goal.title}`}>
                     <IconDotsVertical size={17} />
                   </Button>
                 </Menu.Target>
                 <Menu.Dropdown>
+                  <Menu.Item
+                    disabled={index === 0 || reorderGoal.isPending}
+                    onClick={() =>
+                      reorderGoal.mutate({ id: goal.id, targetId: visibleGoals[index - 1].id, position: 'before' })
+                    }
+                  >
+                    Move up
+                  </Menu.Item>
+                  <Menu.Item
+                    disabled={index === visibleGoals.length - 1 || reorderGoal.isPending}
+                    onClick={() =>
+                      reorderGoal.mutate({ id: goal.id, targetId: visibleGoals[index + 1].id, position: 'after' })
+                    }
+                  >
+                    Move down
+                  </Menu.Item>
                   <Menu.Item
                     onClick={() => {
                       setSelectedGoal(goal);

@@ -44,6 +44,21 @@
   width: 64px;
   text-align: center;
 }
+.dragHandle {
+  flex: none;
+  color: #8291a5;
+  cursor: grab;
+  touch-action: none;
+}
+.dragHandle:active {
+  cursor: grabbing;
+}
+.dragging {
+  opacity: 0.5;
+}
+.dropTarget td {
+  background: #eef4ff;
+}
 .actions :global(.mantine-ActionIcon-root) {
   margin: 0 auto;
 }

@@ -4,6 +4,10 @@ import type { GoalRepository } from './goal.repository';
 export class GoalController {
   constructor(private readonly repository: GoalRepository = new GoalRepositoryImpl()) {}
 
+  reorder(...args: Parameters<GoalRepository['reorder']>) {
+    return this.repository.reorder(...args);
+  }
+
   list(...args: Parameters<GoalRepository['list']>) {
     return this.repository.list(...args);
   }

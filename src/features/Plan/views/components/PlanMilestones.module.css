@@ -76,6 +76,7 @@
   width: 9%;
 }
 .table .period {
+  padding: 11px 16px;
   background: #eef4ff;
   color: #2864a8;
   vertical-align: top;
@@ -85,27 +86,77 @@
 .period small {
   display: block;
 }
+.period .periodRange {
+  margin-top: 3px;
+  color: #526d91;
+}
 .period span {
-  margin-bottom: 5px;
+  margin-bottom: 3px;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
+}
+.periodHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+.periodHeading span {
+  margin-bottom: 0;
+}
+.periodHeading button {
+  flex: none;
 }
 .period strong {
   font-size: 15px;
 }
 .period small {
-  margin-top: 8px;
+  margin-top: 4px;
   color: #7187a4;
   font-size: 11px;
   font-weight: 400;
 }
 .table .index {
+  position: relative;
+  padding-inline: 4px 22px;
   color: #9aa8b9;
   text-align: center;
 }
+.index .dragHandle {
+  position: absolute;
+  top: 50%;
+  right: 1px;
+  margin: 0;
+  transform: translateY(-50%);
+  --ai-size: 22px;
+}
+.rowActions {
+  display: flex;
+  margin-inline: auto;
+}
 .title {
   font-weight: 600;
+}
+.dragHandle {
+  margin-right: 4px;
+  color: #7b8ca4;
+  cursor: grab;
+  touch-action: none;
+  vertical-align: middle;
+}
+.dragHandle:disabled {
+  visibility: hidden;
+}
+.dragHandle:active {
+  cursor: grabbing;
+}
+.dragging {
+  opacity: 0.5;
+}
+.dropTarget td {
+  background: #eef4ff;
 }
 .value {
   display: block;

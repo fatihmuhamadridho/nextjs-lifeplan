@@ -21,6 +21,7 @@ export type WeeklyReport = {
   failedRate: number | null;
   successCount: number;
   failedCount: number;
+  totalCount: number;
 }[];
 export type OverviewReportResponse = DataResponse<OverviewReport>;
 export type WeeklyReportResponse = DataResponse<WeeklyReport>;

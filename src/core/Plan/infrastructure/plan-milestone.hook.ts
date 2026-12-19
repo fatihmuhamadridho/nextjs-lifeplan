@@ -69,5 +69,15 @@ export function usePlanMilestoneActions(planId: string) {
       lifePlanApi.delete<void>(`${path(targetPlanId || planId)}/${encodeURIComponent(id)}`),
     onSuccess: invalidate,
   });
-  return { create, update, remove };
+  const reorder = useMutation({
+    mutationFn: (input: { id: string; targetId: string; position: 'before' | 'after' }) =>
+      lifePlanApi.post<void, typeof input>('/milestones/reorder', input),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['plans'] }), client.invalidateQueries({ queryKey: ['milestones', 'all'] })]),
+  });
+  const reorderPeriod = useMutation({
+    mutationFn: (input: { id: string; targetId: string; position: 'before' | 'after' }) =>
+      lifePlanApi.post<void, typeof input>('/milestones/reorder-period', input),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['plans'] }), client.invalidateQueries({ queryKey: ['milestones', 'all'] })]),
+  });
+  return { create, update, remove, reorder, reorderPeriod };
 }

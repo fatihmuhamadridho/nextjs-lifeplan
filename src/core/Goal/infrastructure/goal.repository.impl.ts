@@ -12,6 +12,9 @@ import type {
 import { GoalRepository } from '../domain/goal.repository';
 
 export class GoalRepositoryImpl extends GoalRepository {
+  reorder(input: { id: string; targetId: string; position: 'before' | 'after' }) {
+    return lifePlanApi.post<void, typeof input>('/goals/reorder', input);
+  }
   list(params?: GoalListParams) {
     return lifePlanApi.get<GoalListResponse>('/goals', { params });
   }

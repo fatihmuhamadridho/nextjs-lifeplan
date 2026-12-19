@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Badge, Box, Button, Group, Paper, Select, Text, Title } from '@mantine/core';
-import { AreaChart, BarChart } from '@mantine/charts';
+import { AreaChart, BarChart, LineChart } from '@mantine/charts';
 import { CmsPageLayout } from '@components/CmsPageLayout';
 import styles from './Reports.module.css';
 import { EntityReport } from '../components/EntityReport';
@@ -254,6 +254,64 @@ export function ReportsTemplate() {
                   styles={{ legend: { justifyContent: 'flex-start' } }}
                   yAxisProps={{ domain: [0, 100], ticks: [0, 25, 50, 75, 100], tickFormatter: (value) => `${value}%` }}
                   valueFormatter={(value) => `${value.toFixed(0)}%`}
+                  xAxisProps={{
+                    interval: 'preserveStartEnd',
+                    minTickGap: 20,
+                    tickMargin: 8,
+                    tickFormatter: (value) =>
+                      String(value)
+                        .replace('Week ', 'W')
+                        .replace(/ \(\d{4}\)$/, ''),
+                  }}
+                />
+                <Box
+                  className={styles.monthLabels}
+                  style={{ gridTemplateColumns: `repeat(${Math.max(weeklyTrend.length, 1)}, minmax(0, 1fr))` }}
+                >
+                  {monthGroups.map((group) => (
+                    <Text key={group.label} style={{ gridColumn: `span ${group.count}` }}>
+                      {group.label}
+                    </Text>
+                  ))}
+                </Box>
+              </Box>
+            </Box>
+          </Paper>
+          <Paper className={styles.card} mt="lg">
+            <Title order={3}>Weekly Task Counts</Title>
+            <Text c="dimmed">Total, completed, and failed tasks in each week. Total includes active tasks.</Text>
+            {!weeklyLoading && !weeklyError && !hasWeeklyData && (
+              <Text c="dimmed" mt="md">
+                No task data for this period. Assign tasks to a scheduled week or set a due date.
+              </Text>
+            )}
+            <Box
+              className={styles.chartScroll}
+              tabIndex={0}
+              role="region"
+              aria-label="Weekly task counts chart, scroll horizontally to see all months"
+            >
+              <Box style={{ minWidth: Math.max(weeklyTrend.length * 16, 280) }}>
+                <LineChart
+                  className={styles.chart}
+                  h="clamp(260px, 45vh, 360px)"
+                  data={chartData}
+                  dataKey="chartWeek"
+                  series={[
+                    { name: 'totalCount', label: 'Total Tasks', color: 'blue.6' },
+                    { name: 'successCount', label: 'Completed Tasks', color: 'teal.6' },
+                    { name: 'failedCount', label: 'Failed Tasks', color: 'red.6' },
+                  ]}
+                  curveType="linear"
+                  withDots
+                  dotProps={{ r: 4 }}
+                  gridAxis="x"
+                  tickLine="none"
+                  strokeWidth={3}
+                  withLegend
+                  legendProps={{ itemSorter: null }}
+                  styles={{ legend: { justifyContent: 'flex-start' } }}
+                  yAxisProps={{ allowDecimals: false }}
                   xAxisProps={{
                     interval: 'preserveStartEnd',
                     minTickGap: 20,

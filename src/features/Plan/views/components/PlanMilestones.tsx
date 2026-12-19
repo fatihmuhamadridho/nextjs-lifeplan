@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Alert,
@@ -22,7 +22,7 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core';
-import { IconCheck, IconChevronDown, IconDotsVertical, IconPlus } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDotsVertical, IconGripVertical, IconPlus } from '@tabler/icons-react';
 import { DatePickerInput, MonthPickerInput, YearPickerInput } from '@mantine/dates';
 import dayjs from 'dayjs';
 import styles from './PlanMilestones.module.css';
@@ -46,7 +46,10 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
   const planQuery = usePlanMilestones(planId);
   const allQuery = useAllPlanMilestones(allPlans);
   const query = allPlans ? allQuery : planQuery;
-  const { create, update, remove } = usePlanMilestoneActions(planId);
+  const { create, update, remove, reorder, reorderPeriod } = usePlanMilestoneActions(planId);
+  const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
   const items = query.data?.data ?? [];
   const [editing, setEditing] = useState<Milestone | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
@@ -107,6 +110,16 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
           Unable to load or update milestones. Please try again.
         </Alert>
       )}
+      {reorder.isError && (
+        <Alert color="red" mt="md">
+          Unable to change milestone order. Please try again.
+        </Alert>
+      )}
+      {reorderPeriod.isError && (
+        <Alert color="red" mt="md">
+          Unable to change period order. Please try again.
+        </Alert>
+      )}
       <Paper className={styles.list}>
         <Group justify="space-between" className={styles.listHeader}>
           <Box>
@@ -137,16 +150,61 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                 <th>Actions</th>
               </tr>
             </thead>
-            {groups.map((group) => (
+            {groups.map((group, groupIndex) => (
               <tbody key={group.key}>
                 {group.items.map((item, index) => {
                   const progress = Math.round((item.current / item.target) * 100);
                   const status = milestoneStatus(item);
                   return (
-                    <tr key={item.id} className={status === 'Completed' ? styles.achieved : undefined}>
+                    <tr
+                      key={item.id}
+                      data-milestone-row={item.id}
+                      className={`${status === 'Completed' ? styles.achieved : ''} ${draggingId === item.id ? styles.dragging : ''} ${dragTarget === item.id && draggingId !== item.id ? styles.dropTarget : ''}`}
+                    >
                       {index === 0 && (
                         <th scope="rowgroup" rowSpan={group.items.length} className={styles.period}>
-                          <span>{item.period}</span>
+                          <div className={styles.periodHeading}>
+                            <span>{item.period}</span>
+                            {groups.length > 1 && (
+                              <Menu withinPortal position="bottom-end">
+                                <Menu.Target>
+                                  <ActionIcon
+                                    variant="subtle"
+                                    size="xs"
+                                    aria-label={`Actions for period ${item.period} ${item.due}`}
+                                  >
+                                    <IconDotsVertical size={14} />
+                                  </ActionIcon>
+                                </Menu.Target>
+                                <Menu.Dropdown>
+                                  <Menu.Item
+                                    disabled={groupIndex === 0 || reorderPeriod.isPending}
+                                    onClick={() =>
+                                      reorderPeriod.mutate({
+                                        id: item.id,
+                                        targetId: groups[groupIndex - 1].items[0].id,
+                                        position: 'before',
+                                      })
+                                    }
+                                  >
+                                    Move period up
+                                  </Menu.Item>
+                                  <Menu.Item
+                                    disabled={groupIndex === groups.length - 1 || reorderPeriod.isPending}
+                                    onClick={() =>
+                                      reorderPeriod.mutate({
+                                        id: item.id,
+                                        targetId: groups[groupIndex + 1].items[0].id,
+                                        position: 'after',
+                                      })
+                                    }
+                                  >
+                                    Move period down
+                                  </Menu.Item>
+                                </Menu.Dropdown>
+                              </Menu>
+                            )}
+                          </div>
                           <strong>
                             {item.period === 'Quarterly'
                               ? `Q${Math.ceil((dayjs(item.due).month() + 1) / 3)} ${dayjs(item.due).year()}`
@@ -158,13 +216,66 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                                       : 'DD MMM YYYY'
                                 )}
                           </strong>
+                          {(item.period === 'Quarterly' || item.period === 'Yearly') && (
+                            <small className={styles.periodRange}>
+                              {dayjs(item.due).format('MMM')} –{' '}
+                              {dayjs(item.due)
+                                .add(item.period === 'Quarterly' ? 2 : 11, 'month')
+                                .format('MMM YYYY')}
+                            </small>
+                          )}
                           <small>
                             {group.items.filter((entry) => milestoneStatus(entry) === 'Completed').length} /{' '}
                             {group.items.length} achieved
                           </small>
                         </th>
                       )}
-                      <td className={styles.index}>{index + 1}</td>
+                      <td className={styles.index}>
+                        {index + 1}
+                        <ActionIcon
+                          variant="subtle"
+                          className={styles.dragHandle}
+                          aria-label={`Drag to reorder ${item.title}. Use the milestone menu to move it with the keyboard.`}
+                          disabled={reorder.isPending || group.items.length < 2}
+                          onPointerDown={(event) => {
+                            if (event.button !== 0) return;
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                            drag.current = { id: item.id, startY: event.clientY, moved: false };
+                          }}
+                          onPointerMove={(event) => {
+                            if (!drag.current || Math.abs(event.clientY - drag.current.startY) <= 5) return;
+                            drag.current.moved = true;
+                            setDraggingId(drag.current.id);
+                            const targetId = document
+                              .elementFromPoint(event.clientX, event.clientY)
+                              ?.closest<HTMLElement>('[data-milestone-row]')?.dataset.milestoneRow;
+                            setDragTarget(
+                              group.items.some((entry) => entry.id === targetId) ? (targetId ?? null) : null
+                            );
+                          }}
+                          onPointerUp={(event) => {
+                            const active = drag.current;
+                            const targetId = document
+                              .elementFromPoint(event.clientX, event.clientY)
+                              ?.closest<HTMLElement>('[data-milestone-row]')?.dataset.milestoneRow;
+                            drag.current = null;
+                            setDraggingId(null);
+                            setDragTarget(null);
+                            if (!active?.moved || !targetId || targetId === active.id) return;
+                            const from = group.items.findIndex((entry) => entry.id === active.id);
+                            const to = group.items.findIndex((entry) => entry.id === targetId);
+                            if (from >= 0 && to >= 0)
+                              reorder.mutate({ id: active.id, targetId, position: from < to ? 'after' : 'before' });
+                          }}
+                          onPointerCancel={() => {
+                            drag.current = null;
+                            setDraggingId(null);
+                            setDragTarget(null);
+                          }}
+                        >
+                          <IconGripVertical size={17} />
+                        </ActionIcon>
+                      </td>
                       <td className={styles.title}>
                         {item.title}
                         {allPlans && (
@@ -240,11 +351,32 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                       <td>
                         <Menu withinPortal position="bottom-end">
                           <Menu.Target>
-                            <ActionIcon variant="subtle" aria-label={`Actions for ${item.title}`}>
+                            <ActionIcon
+                              className={styles.rowActions}
+                              variant="subtle"
+                              aria-label={`Actions for ${item.title}`}
+                            >
                               <IconDotsVertical size={16} />
                             </ActionIcon>
                           </Menu.Target>
                           <Menu.Dropdown>
+                            <Menu.Item
+                              disabled={index === 0 || reorder.isPending}
+                              onClick={() =>
+                                reorder.mutate({ id: item.id, targetId: group.items[index - 1].id, position: 'before' })
+                              }
+                            >
+                              Move up
+                            </Menu.Item>
+                            <Menu.Item
+                              disabled={index === group.items.length - 1 || reorder.isPending}
+                              onClick={() =>
+                                reorder.mutate({ id: item.id, targetId: group.items[index + 1].id, position: 'after' })
+                              }
+                            >
+                              Move down
+                            </Menu.Item>
+                            <Menu.Divider />
                             <Menu.Item
                               onClick={() => {
                                 setEditing(item);
@@ -372,7 +504,12 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                 <Select
                   label="Quarter"
                   placeholder="Select quarter"
-                  data={['Q1', 'Q2', 'Q3', 'Q4']}
+                  data={[
+                    { value: 'Q1', label: 'Q1 (Jan–Mar)' },
+                    { value: 'Q2', label: 'Q2 (Apr–Jun)' },
+                    { value: 'Q3', label: 'Q3 (Jul–Sep)' },
+                    { value: 'Q4', label: 'Q4 (Oct–Dec)' },
+                  ]}
                   value={quarter}
                   onChange={setQuarter}
                   required
