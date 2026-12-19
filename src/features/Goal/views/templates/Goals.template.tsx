@@ -171,9 +171,9 @@ export function GoalsTemplate() {
               </Box>
               <Menu position="bottom-end" withinPortal shadow="md" width={170} offset={6}>
                 <Menu.Target>
-                  <Button className={styles.goalActions} variant="subtle" aria-label={`Actions for ${goal.title}`}>
+                  <ActionIcon className={styles.goalActions} variant="subtle" size="lg" aria-label={`Actions for ${goal.title}`}>
                     <IconDotsVertical size={17} />
-                  </Button>
+                  </ActionIcon>
                 </Menu.Target>
                 <Menu.Dropdown>
                   <Menu.Item

@@ -80,11 +80,36 @@
   background: #eef4ff;
   color: #2864a8;
   vertical-align: top;
+  border-left: 4px solid #568be0;
+}
+.table .past {
+  background: #f1f3f6;
+  border-left-color: #8996a8;
+  color: #536276;
+}
+.table .current {
+  background: #e7f7ef;
+  border-left-color: #15a674;
+  color: #08744f;
+}
+.table .upcoming {
+  background: #eef4ff;
+  border-left-color: #568be0;
+  color: #2864a8;
+}
+.table tbody + tbody > tr:first-child > th,
+.table tbody + tbody > tr:first-child > td {
+  border-top: 2px solid #aabedc;
 }
 .period span,
 .period strong,
 .period small {
   display: block;
+}
+.period .periodTiming {
+  margin-top: 6px;
+  color: inherit;
+  font-weight: 700;
 }
 .period .periodRange {
   margin-top: 3px;
@@ -167,6 +192,7 @@
 .note {
   color: #728197;
   line-height: 1.5;
+  white-space: pre-wrap;
 }
 .achieved {
   background: #f3faf7;
@@ -176,6 +202,11 @@
   color: #8392a7;
   font-size: 11px;
   padding: 10px 16px;
+}
+.pagination {
+  gap: 12px;
+  padding: 16px 20px;
+  border-top: 1px solid #e7ecf2;
 }
 @media (max-width: 760px) {
   .heading > button {
@@ -190,4 +221,18 @@
   .scrollHint {
     display: block;
   }
+}
+.periodHeading .periodDragHandle {
+  cursor: grab;
+  touch-action: none;
+  margin-inline-start: auto;
+}
+
+.periodDropBefore > tr:first-child > * {
+  box-shadow: inset 0 2px var(--mantine-color-blue-6);
+}
+
+.periodDropAfter > tr:last-child > *,
+.periodDropAfter .period {
+  box-shadow: inset 0 -2px var(--mantine-color-blue-6);
 }

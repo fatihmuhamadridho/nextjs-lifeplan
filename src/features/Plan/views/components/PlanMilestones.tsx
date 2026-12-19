@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import Link from 'next/link';
 import {
   Alert,
@@ -12,6 +12,7 @@ import {
   Menu,
   Modal,
   NumberInput,
+  Pagination,
   Paper,
   Progress,
   Select,
@@ -25,6 +26,7 @@ import {
 import { IconCheck, IconChevronDown, IconDotsVertical, IconGripVertical, IconPlus } from '@tabler/icons-react';
 import { DatePickerInput, MonthPickerInput, YearPickerInput } from '@mantine/dates';
 import dayjs from 'dayjs';
+import { useListPlans } from '@core/Plan/infrastructure/plan.hook';
 import styles from './PlanMilestones.module.css';
 import {
   usePlanMilestones,
@@ -41,8 +43,21 @@ const milestoneStatus = (item: Milestone) =>
   item.manualStatus ??
   (item.current >= item.target ? 'Completed' : item.current > 0 ? 'In Progress' : 'To Do');
 
+function periodTiming(item: Milestone): 'past' | 'current' | 'upcoming' {
+  const start = new Date(`${item.due}T00:00:00.000Z`);
+  const end = new Date(start);
+  if (item.period === 'Monthly') end.setUTCMonth(end.getUTCMonth() + 1);
+  else if (item.period === 'Quarterly') end.setUTCMonth(end.getUTCMonth() + 3);
+  else if (item.period === 'Yearly') end.setUTCFullYear(end.getUTCFullYear() + 1);
+  else end.setUTCDate(end.getUTCDate() + 1);
+  const now = Date.now();
+  return now < start.getTime() ? 'upcoming' : now >= end.getTime() ? 'past' : 'current';
+}
+
 export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?: { id: string; name: string }[] }) {
-  const allPlans = Boolean(plans);
+  const allPlans = !planId;
+  const plansQuery = useListPlans();
+  const availablePlans = plans ?? plansQuery.data?.data ?? [];
   const planQuery = usePlanMilestones(planId);
   const allQuery = useAllPlanMilestones(allPlans);
   const query = allPlans ? allQuery : planQuery;
@@ -50,12 +65,15 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
   const drag = useRef<{ id: string; startY: number; moved: boolean } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const periodDrag = useRef<{ index: number; startY: number } | null>(null);
+  const [periodDrop, setPeriodDrop] = useState<{ from: number; to: number } | null>(null);
   const items = query.data?.data ?? [];
   const [editing, setEditing] = useState<Milestone | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Milestone | null>(null);
   const [filter, setFilter] = useState<string | null>('All periods');
+  const [page, setPage] = useState(1);
   const [opened, setOpened] = useState(false);
   const [title, setTitle] = useState('');
   const [period, setPeriod] = useState<string | null>('Monthly');
@@ -66,12 +84,29 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
   const [progress, setProgress] = useState<number | string>(0);
   const [editingProgress, setEditingProgress] = useState<Milestone | null>(null);
   const [progressTarget, setProgressTarget] = useState<number | string>(1);
+  const [successThreshold, setSuccessThreshold] = useState<number | string>(40);
   const [note, setNote] = useState('');
   const visible = filter === 'All periods' ? items : items.filter((item) => item.period === filter);
-  const groups = Array.from(new Set(visible.map((item) => `${item.period}|${item.due}`))).map((key) => ({
+  const allGroups = Array.from(new Set(visible.map((item) => `${item.period}|${item.due}`))).map((key) => ({
     key,
     items: visible.filter((item) => `${item.period}|${item.due}` === key),
   }));
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(allGroups.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const groups = allGroups.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  function periodAtPointer(event: PointerEvent<HTMLButtonElement>) {
+    const rowGroup = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('[data-milestone-period]');
+    return rowGroup ? groups.findIndex((group) => group.key === rowGroup.dataset.milestonePeriod) : -1;
+  }
+
+  function clearPeriodDrag() {
+    periodDrag.current = null;
+    setPeriodDrop(null);
+  }
 
   return (
     <Box mt="lg">
@@ -133,7 +168,10 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
           <Select
             aria-label="Filter milestones by period"
             value={filter}
-            onChange={setFilter}
+            onChange={(value) => {
+              setFilter(value);
+              setPage(1);
+            }}
             allowDeselect={false}
             data={['All periods', 'Monthly', 'Quarterly', 'Yearly', 'Custom']}
             w={155}
@@ -153,10 +191,21 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
               </tr>
             </thead>
             {groups.map((group, groupIndex) => (
-              <tbody key={group.key}>
+              <tbody
+                key={group.key}
+                data-milestone-period={group.key}
+                className={
+                  periodDrop?.to === groupIndex
+                    ? periodDrop.from < groupIndex
+                      ? styles.periodDropAfter
+                      : styles.periodDropBefore
+                    : undefined
+                }
+              >
                 {group.items.map((item, index) => {
                   const progress = Math.round((item.current / item.target) * 100);
                   const status = milestoneStatus(item);
+                  const timing = periodTiming(item);
                   return (
                     <tr
                       key={item.id}
@@ -164,47 +213,104 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                       className={`${status === 'Completed' ? styles.achieved : ''} ${draggingId === item.id ? styles.dragging : ''} ${dragTarget === item.id && draggingId !== item.id ? styles.dropTarget : ''}`}
                     >
                       {index === 0 && (
-                        <th scope="rowgroup" rowSpan={group.items.length} className={styles.period}>
+                        <th scope="rowgroup" rowSpan={group.items.length} className={`${styles.period} ${styles[timing]}`}>
                           <div className={styles.periodHeading}>
                             <span>{item.period}</span>
-                            {groups.length > 1 && (
-                              <Menu withinPortal position="bottom-end">
-                                <Menu.Target>
-                                  <ActionIcon
-                                    variant="subtle"
-                                    size="xs"
-                                    aria-label={`Actions for period ${item.period} ${item.due}`}
-                                  >
-                                    <IconDotsVertical size={14} />
-                                  </ActionIcon>
-                                </Menu.Target>
-                                <Menu.Dropdown>
-                                  <Menu.Item
-                                    disabled={groupIndex === 0 || reorderPeriod.isPending}
-                                    onClick={() =>
-                                      reorderPeriod.mutate({
-                                        id: item.id,
-                                        targetId: groups[groupIndex - 1].items[0].id,
-                                        position: 'before',
-                                      })
-                                    }
-                                  >
-                                    Move period up
-                                  </Menu.Item>
-                                  <Menu.Item
-                                    disabled={groupIndex === groups.length - 1 || reorderPeriod.isPending}
-                                    onClick={() =>
-                                      reorderPeriod.mutate({
-                                        id: item.id,
-                                        targetId: groups[groupIndex + 1].items[0].id,
-                                        position: 'after',
-                                      })
-                                    }
-                                  >
-                                    Move period down
-                                  </Menu.Item>
-                                </Menu.Dropdown>
-                              </Menu>
+                            {allGroups.length > 1 && (
+                              <>
+                                <ActionIcon
+                                  variant="subtle"
+                                  size="xs"
+                                  className={styles.periodDragHandle}
+                                  aria-label={`Drag to reorder period ${item.period} ${item.due}`}
+                                  disabled={reorderPeriod.isPending}
+                                  onPointerDown={(event) => {
+                                    if (event.button !== 0 || !event.isPrimary) return;
+                                    event.currentTarget.setPointerCapture(event.pointerId);
+                                    periodDrag.current = { index: groupIndex, startY: event.clientY };
+                                  }}
+                                  onPointerMove={(event) => {
+                                    const active = periodDrag.current;
+                                    if (!active || Math.abs(event.clientY - active.startY) <= 5) return;
+                                    const to = periodAtPointer(event);
+                                    setPeriodDrop(to >= 0 && to !== active.index ? { from: active.index, to } : null);
+                                  }}
+                                  onPointerUp={(event) => {
+                                    const active = periodDrag.current;
+                                    clearPeriodDrag();
+                                    if (!active || Math.abs(event.clientY - active.startY) <= 5) return;
+                                    const to = periodAtPointer(event);
+                                    if (to < 0 || to === active.index || reorderPeriod.isPending) return;
+                                    reorderPeriod.mutate({
+                                      id: item.id,
+                                      targetId: groups[to].items[0].id,
+                                      position: active.index < to ? 'after' : 'before',
+                                    });
+                                  }}
+                                  onLostPointerCapture={clearPeriodDrag}
+                                >
+                                  <IconGripVertical size={16} />
+                                </ActionIcon>
+                                <Menu withinPortal position="bottom-end">
+                                  <Menu.Target>
+                                    <ActionIcon
+                                      variant="subtle"
+                                      size="xs"
+                                      aria-label={`Actions for period ${item.period} ${item.due}`}
+                                    >
+                                      <IconDotsVertical size={14} />
+                                    </ActionIcon>
+                                  </Menu.Target>
+                                  <Menu.Dropdown>
+                                    <Menu.Item
+                                      disabled={(currentPage - 1) * pageSize + groupIndex === 0 || reorderPeriod.isPending}
+                                      onClick={() =>
+                                        reorderPeriod.mutate(
+                                          { id: item.id, targetId: allGroups[0].items[0].id, position: 'before' },
+                                          { onSuccess: () => setPage(1) }
+                                        )
+                                      }
+                                    >
+                                      Move to first page
+                                    </Menu.Item>
+                                    <Menu.Item
+                                      disabled={(currentPage - 1) * pageSize + groupIndex === 0 || reorderPeriod.isPending}
+                                      onClick={() =>
+                                        reorderPeriod.mutate({
+                                          id: item.id,
+                                          targetId: allGroups[(currentPage - 1) * pageSize + groupIndex - 1].items[0].id,
+                                          position: 'before',
+                                        })
+                                      }
+                                    >
+                                      Move period up
+                                    </Menu.Item>
+                                    <Menu.Item
+                                      disabled={(currentPage - 1) * pageSize + groupIndex === allGroups.length - 1 || reorderPeriod.isPending}
+                                      onClick={() =>
+                                        reorderPeriod.mutate({
+                                          id: item.id,
+                                          targetId: allGroups[(currentPage - 1) * pageSize + groupIndex + 1].items[0].id,
+                                          position: 'after',
+                                        })
+                                      }
+                                    >
+                                      Move period down
+                                    </Menu.Item>
+                                    <Menu.Item
+                                      disabled={(currentPage - 1) * pageSize + groupIndex === allGroups.length - 1 || reorderPeriod.isPending}
+                                      onClick={() =>
+                                        reorderPeriod.mutate(
+                                          { id: item.id, targetId: allGroups[allGroups.length - 1].items[0].id, position: 'after' },
+                                          { onSuccess: () => setPage(totalPages) }
+                                        )
+                                      }
+                                    >
+                                      Move to last page
+                                    </Menu.Item>
+                                  </Menu.Dropdown>
+                                </Menu>
+                              </>
                             )}
                           </div>
                           <strong>
@@ -218,6 +324,9 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                                       : 'DD MMM YYYY'
                                 )}
                           </strong>
+                          <small className={styles.periodTiming}>
+                            {timing === 'past' ? 'Past' : timing === 'current' ? 'Current' : 'Upcoming'}
+                          </small>
                           {(item.period === 'Quarterly' || item.period === 'Yearly') && (
                             <small className={styles.periodRange}>
                               {dayjs(item.due).format('MMM')} –{' '}
@@ -296,12 +405,14 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                           onClick={() => {
                             setProgress(item.current);
                             setProgressTarget(item.target);
+                            setSuccessThreshold(item.successThreshold ?? 40);
                             setEditingProgress(item);
                           }}
                         >
                           {item.current}/{item.target} ({progress}%)
                         </Button>
                         <Progress value={Math.min(100, progress)} size="xs" color={statusColors[status]} mt={4} />
+                        <Text size="xs" c="dimmed">Success at {item.successThreshold ?? 40}%</Text>
                       </td>
                       <td>
                         <Menu withinPortal position="bottom-end" shadow="md">
@@ -436,6 +547,14 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
           </Text>
         )}
         <Text className={styles.scrollHint}>Swipe sideways to see all columns</Text>
+        {allGroups.length > 0 && (
+          <Group className={styles.pagination} justify="space-between">
+            <Text size="sm" c="dimmed">
+              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, allGroups.length)} of {allGroups.length} periods
+            </Text>
+            {totalPages > 1 && <Pagination value={currentPage} onChange={setPage} total={totalPages} size="sm" />}
+          </Group>
+        )}
       </Paper>
       <Modal
         opened={opened}
@@ -476,21 +595,20 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
               setOpened(false);
               setEditing(null);
             };
-            if (editing) update.mutate({ id: editing.id, targetPlanId: editing.planId, input }, { onSuccess: done });
+            if (editing) update.mutate({ id: editing.id, targetPlanId: editing.planId, input: { ...input, planId: selectedPlan ?? editing.planId } }, { onSuccess: done });
             else create.mutate({ input, targetPlanId: selectedPlan ?? undefined }, { onSuccess: done });
           }}
         >
           <Stack>
-            {allPlans && (
+            {(allPlans || editing) && (
               <Select
                 label="Plan"
                 placeholder="Select a plan"
-                data={(plans ?? []).map((plan) => ({ value: plan.id, label: plan.name }))}
+                data={availablePlans.map((plan) => ({ value: plan.id, label: plan.name }))}
                 value={selectedPlan}
                 onChange={setSelectedPlan}
                 searchable
                 required
-                disabled={Boolean(editing)}
               />
             )}
             {(create.isError || update.isError) && (
@@ -575,13 +693,13 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (progress === '' || progressTarget === '' || Number(progress) < 0 || Number(progressTarget) <= 0)
+              if (progress === '' || progressTarget === '' || successThreshold === '' || Number(successThreshold) < 0 || Number(successThreshold) > 100 || Number(progress) < 0 || Number(progressTarget) <= 0)
                 return;
               update.mutate(
                 {
                   id: editingProgress.id,
                   targetPlanId: editingProgress.planId,
-                  input: { current: Number(progress), target: Number(progressTarget) },
+                  input: { current: Number(progress), target: Number(progressTarget), successThreshold: Number(successThreshold) },
                 },
                 { onSuccess: () => setEditingProgress(null) }
               );
@@ -599,6 +717,7 @@ export function PlanMilestones({ planId = '', plans }: { planId?: string; plans?
                   required
                 />
               </Group>
+              <NumberInput label="Minimum success (%)" min={0} max={100} value={successThreshold} onChange={setSuccessThreshold} required />
               {update.isError && <Alert color="red">Unable to save progress. Please try again.</Alert>}
               <Group justify="flex-end">
                 <Button variant="default" onClick={() => setEditingProgress(null)}>

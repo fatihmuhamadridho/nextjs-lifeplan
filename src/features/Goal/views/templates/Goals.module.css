@@ -124,6 +124,11 @@
   flex: 1;
 }
 
+.goalActions {
+  flex: none;
+  color: #2864e8;
+}
+
 @media (max-width: 760px) {
   .goalRow {
     display: grid;

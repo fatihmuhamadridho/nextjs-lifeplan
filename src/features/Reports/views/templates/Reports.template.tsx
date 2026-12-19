@@ -9,6 +9,7 @@ import styles from './Reports.module.css';
 import { EntityReport } from '../components/EntityReport';
 import { useGetOverviewReport, useGetWeeklyReport } from '@core/Report/infrastructure/report.hook';
 import { useAllPlanMilestones } from '@core/Plan/infrastructure/plan-milestone.hook';
+import { exportWeeklyReport } from '../../utils/exportWeeklyReport';
 
 export function ReportsTemplate() {
   const year = new Date().getFullYear();
@@ -32,6 +33,8 @@ export function ReportsTemplate() {
     router.replace(`${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`, { scroll: false });
   };
   const [period, setPeriod] = useState(`This Year (${year})`);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
   const overview = overviewResponse?.data;
   const completed = overview?.tasks.completed ?? 0;
   const failed = overview?.tasks.failed ?? 0;
@@ -93,6 +96,35 @@ export function ReportsTemplate() {
     else if (status === 'Failed') bucket.Failed++;
     else bucket.Active++;
   }
+  const groupMilestoneData = () => {
+    const groups = new Map<string, { label: string; Completed: number; Failed: number; Active: number }>();
+    for (const month of milestoneData) {
+      const [targetYear, targetMonth] = month.key.split('-').map(Number);
+      const label = `Q${Math.ceil(targetMonth / 3)} ${targetYear}`;
+      const group = groups.get(label) ?? { label, Completed: 0, Failed: 0, Active: 0 };
+      group.Completed += month.Completed;
+      group.Failed += month.Failed;
+      group.Active += month.Active;
+      groups.set(label, group);
+    }
+    return Array.from(groups.values());
+  };
+  const yearlyMilestones = new Map<string, { label: string; Completed: number; Failed: number; Active: number }>();
+  for (const milestone of milestonesQuery.data?.data ?? []) {
+    const label = milestone.due.slice(0, 4);
+    if (!/^\d{4}$/.test(label)) continue;
+    const group = yearlyMilestones.get(label) ?? { label, Completed: 0, Failed: 0, Active: 0 };
+    const status =
+      milestone.status ?? milestone.manualStatus ?? (milestone.current >= milestone.target ? 'Completed' : 'To Do');
+    if (status === 'Completed') group.Completed++;
+    else if (status === 'Failed') group.Failed++;
+    else group.Active++;
+    yearlyMilestones.set(label, group);
+  }
+  const milestonePeriodCharts = [
+    { title: 'Milestone Status by Target Quarter', unit: 'quarters', data: groupMilestoneData() },
+    { title: 'Milestone Status by Target Year', unit: 'years', data: Array.from(yearlyMilestones.values()).sort((a, b) => a.label.localeCompare(b.label)) },
+  ];
 
   return (
     <CmsPageLayout active="Reports">
@@ -177,7 +209,26 @@ export function ReportsTemplate() {
                 <Title order={3}>Weekly Task Success and Failed Rate</Title>
                 <Text c="dimmed">Completed and failed tasks as a share of all tasks in each week.</Text>
               </Box>
+              <Button
+                variant="light"
+                loading={exporting}
+                disabled={!hasWeeklyData || weeklyLoading || weeklyError || (period === 'Last 12 Months' && (previousWeeklyLoading || previousWeeklyError))}
+                onClick={async () => {
+                  setExportError(false);
+                  setExporting(true);
+                  try {
+                    await exportWeeklyReport(weeklyTrend, period);
+                  } catch {
+                    setExportError(true);
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+              >
+                Export to Excel
+              </Button>
             </Group>
+            {exportError && <Alert color="red" mt="md">Unable to export the report. Please try again.</Alert>}
             {!weeklyLoading && !weeklyError && !hasWeeklyData && (
               <Text c="dimmed" mt="md">
                 No task data for this period. Assign tasks to a scheduled week or set a due date.
@@ -370,6 +421,39 @@ export function ReportsTemplate() {
               </Box>
             </Box>
           </Paper>
+          {milestonePeriodCharts.map((chart) => (
+            <Paper className={styles.card} mt="lg" key={chart.title}>
+              <Title order={3}>{chart.title}</Title>
+              <Text c="dimmed">
+                {chart.unit === 'years'
+                  ? 'All milestone target years, grouped by the start of their target period and current status.'
+                  : 'Milestones grouped by the start of their target period and current status.'}
+              </Text>
+              {!milestonesQuery.isLoading && !milestonesQuery.isError &&
+                !chart.data.some((item) => item.Completed + item.Failed + item.Active > 0) && (
+                  <Text c="dimmed" mt="md">No milestones for this period.</Text>
+                )}
+              <Box className={styles.chartScroll} mt="md" tabIndex={0} role="region"
+                aria-label={`Milestone status chart, scroll horizontally to see all ${chart.unit}`}>
+                <Box style={{ minWidth: Math.max(chart.data.length * 100, 280) }}>
+                  <BarChart
+                    h={300}
+                    data={chart.data}
+                    dataKey="label"
+                    type="stacked"
+                    series={[
+                      { name: 'Completed', color: 'teal.6' },
+                      { name: 'Failed', color: 'red.6' },
+                      { name: 'Active', color: 'blue.6' },
+                    ]}
+                    withLegend
+                    tickLine="none"
+                    yAxisProps={{ allowDecimals: false }}
+                  />
+                </Box>
+              </Box>
+            </Paper>
+          ))}
         </>
       )}
     </CmsPageLayout>

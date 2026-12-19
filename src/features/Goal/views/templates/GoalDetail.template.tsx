@@ -166,12 +166,11 @@ export function GoalDetailTemplate() {
 
           {tab === 'Overview' && (
             <GoalOverview
-              milestones={milestones}
               plans={plans}
               onViewPlans={() => setTab('Plans')}
-              onEditPlan={setEditingMilestone}
-              onDeletePlan={(milestone) => {
-                setDeletingMilestone(milestone);
+              onEditPlan={setEditingPlan}
+              onDeletePlan={(plan) => {
+                setDeletingPlan(plan);
                 setError('');
               }}
             />

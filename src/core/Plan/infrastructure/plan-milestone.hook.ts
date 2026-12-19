@@ -9,6 +9,7 @@ export type PlanMilestone = {
   due: string;
   current: number;
   target: number;
+  successThreshold?: number;
   note: string;
   manualStatus: 'To Do' | 'In Progress' | 'Completed' | 'Failed' | null;
   status?: 'To Do' | 'In Progress' | 'Completed' | 'Failed';
@@ -60,7 +61,7 @@ export function usePlanMilestoneActions(planId: string) {
     }: {
       id: string;
       targetPlanId?: string;
-      input: Partial<MilestoneInput & Pick<PlanMilestone, 'current' | 'manualStatus'>>;
+      input: Partial<MilestoneInput & Pick<PlanMilestone, 'current' | 'manualStatus' | 'successThreshold' | 'planId'>>;
     }) => lifePlanApi.patch<{ data: PlanMilestone }, typeof input>(`${path(targetPlanId || planId)}/${encodeURIComponent(id)}`, input),
     onSuccess: invalidate,
   });
