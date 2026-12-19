@@ -27,7 +27,7 @@ const benefits = [
   [
     <IconTarget key="vision" aria-hidden="true" />,
     'Set Your Life Vision',
-    'Get clear on what you want in life — your values, big goals and the future you want to build.',
+    'Get clear on what you want in life - your values, big goals and the future you want to build.',
   ],
   [
     <IconListCheck key="plans" aria-hidden="true" />,
@@ -171,11 +171,11 @@ export function LandingTemplate() {
       <Box role="region" aria-label="Introduction" className={styles.hero} id="top">
         <Box className={styles.heroCopy}>
           <Text component="span" className={styles.eyebrow}>
-            TURN YOUR DREAMS INTO A PLAN
+            PERSONAL PLANNING
           </Text>
-          <Title order={1}>A clearer tomorrow starts with a plan today.</Title>
+          <Title order={1}>Make time for what <em>matters.</em></Title>
           <Text component="p">
-            Turn your life vision into clear goals, actionable plans, and weekly progress — all in one place.
+            Turn long-term goals into milestones and weekly tasks. See what to do next and how far you’ve come.
           </Text>
           <Box className={styles.actions}>
             <Button variant="primary" size="medium" onClick={() => router.push('/register')}>
@@ -183,31 +183,9 @@ export function LandingTemplate() {
                 Get Started Free <IconArrowRight size={14} aria-hidden="true" />
               </Box>
             </Button>
-            <UnstyledButton onClick={() => scrollToSection('how')} className={styles.secondary}>
-              <IconCirclePlay size={16} aria-hidden="true" /> See How It Works
+            <UnstyledButton onClick={() => scrollToSection('preview')} className={styles.secondary}>
+              <IconCirclePlay size={16} aria-hidden="true" /> Explore the dashboard
             </UnstyledButton>
-          </Box>
-          <Box className={styles.proof}>
-            <Box className={styles.proofItem}>
-              <Box className={styles.proofIcon}>
-                <IconTrophy size={12} aria-hidden="true" />
-              </Box>
-              <Text component="span">
-                Join thousands
-                <Text component="br" />
-                planning a brighter future
-              </Text>
-            </Box>
-            <Box className={styles.proofItem}>
-              <Box className={styles.proofIcon}>
-                <IconTarget size={12} aria-hidden="true" />
-              </Box>
-              <Text component="span">
-                A more focused,
-                <Text component="br" />
-                fulfilling life
-              </Text>
-            </Box>
           </Box>
         </Box>
         <Box className={styles.heroPhoto}>
@@ -220,6 +198,13 @@ export function LandingTemplate() {
             unoptimized
             className={styles.heroImage}
           />
+          <Box className={styles.heroCaption}>
+            <IconListCheck size={23} aria-hidden="true" />
+            <Box>
+              <Text component="b">From goal to next action</Text>
+              <Text component="small">Goals → Milestones → Weekly tasks</Text>
+            </Box>
+          </Box>
         </Box>
       </Box>
       <Box role="region" aria-label="Features" className={styles.features} id="features">
@@ -227,7 +212,7 @@ export function LandingTemplate() {
           <Text component="span" className={styles.eyebrow}>
             BUILT FOR YOUR BIGGER PICTURE
           </Text>
-          <Title order={2}>Your vision. A plan. Real progress.</Title>
+          <Title order={2}>Give your goals a place to grow.</Title>
         </Box>
         <Box className={styles.goalGrid}>
           {benefits.map(([icon, title, text]) => (
@@ -398,7 +383,7 @@ export function LandingTemplate() {
                   <Text component="b" fw={700}>
                     This Week
                   </Text>
-                  <Text component="span">+12%</Text>
+                  <Text component="span">Example week</Text>
                 </Box>
                 <Text component="small">4/7 tasks completed</Text>
                 <Box className={styles.chart} aria-label="Weekly progress chart">

@@ -1,11 +1,70 @@
 .page {
-  --blue: #2463eb;
-  --ink: #14213a;
-  --muted: #64748b;
+  --blue: #2259da;
+  --ink: #122139;
+  --muted: #52627a;
   color: var(--ink);
   background: #fff;
   font-family: Arial, sans-serif;
   overflow-x: clip;
+}
+.hero.hero::before {
+  background: radial-gradient(ellipse at 80% 15%, #284b67, transparent 58%), #101e33;
+}
+.hero.hero {
+  color: #f8fafc;
+}
+.hero .eyebrow {
+  color: #b7d6ff;
+}
+.hero.hero h1 {
+  font-size: clamp(46px, 6vw, 84px);
+  letter-spacing: -0.055em;
+  line-height: 0.99;
+  text-wrap: balance;
+}
+.hero h1 em {
+  color: #c9e5ad;
+  font-family: Georgia, serif;
+  font-weight: 400;
+}
+.hero .heroCopy > p {
+  color: #d3dfef;
+  max-width: 44ch;
+}
+.hero .secondary {
+  color: #f8fafc;
+  background: #ffffff0d;
+  border-color: #ffffff45;
+}
+.heroCaption {
+  position: absolute;
+  inset-inline: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: #101e33f2;
+  color: #f8fafc;
+}
+.heroCaption svg {
+  flex: none;
+  color: #c9e5ad;
+}
+.heroCaption b,
+.heroCaption small {
+  display: block;
+}
+.heroCaption small {
+  margin-top: 3px;
+  color: #d3dfef;
+}
+.features .goalCard {
+  border-top: 3px solid #2259da;
+}
+.features .goalCard:nth-child(even) {
+  border-top-color: #45825a;
 }
 .page *,
 .page *::before,
